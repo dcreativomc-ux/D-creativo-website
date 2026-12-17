@@ -1,0 +1,639 @@
+"use client";
+
+import React, { useEffect, useRef } from "react";
+import { usePreloader } from "@/context/PreloaderContext";
+import { useColorPalette } from "@/context/ColorPaletteContext";
+
+interface AsciiCanvasProps {
+  imageSrc?: string;
+  cellSize?: number;
+  className?: string;
+}
+
+interface AsciiPoint {
+  x: number;
+  y: number;
+  origX: number;
+  origY: number;
+  col: number;
+  row: number;
+  baseChar: string;
+  currentChar: string;
+  brightness: number;
+  baseAlpha: number;
+  colorR: number;
+  colorG: number;
+  colorB: number;
+  glitchTimer: number;
+  isWordSlot?: boolean;
+  wordIndex?: number;
+  isBulb?: boolean;
+}
+
+interface ColorRGB {
+  r: number;
+  g: number;
+  b: number;
+}
+
+interface RippleWave {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  speed: number;
+  toColor: ColorRGB;
+}
+
+interface MatrixStream {
+  col: number;
+  y: number;
+  speed: number;
+  length: number;
+}
+
+// Warm ivory and pure white form the interactive ASCII palette.
+const COLOR_PALETTE: ColorRGB[] = [
+  { r: 230, g: 212, b: 190 }, // 1. Marfil cálido (#E6D4BE)
+  { r: 255, g: 255, b: 255 }, // 2. Blanco puro (#FFFFFF)
+];
+
+const MATRIX_GLYPHS = [
+  "✧", "✱", "✧", "✱", "▪", "❖", "✦", "✧", "⚹", "◇", "◆", "•", "·", "+", "*", "¤", "÷", "×", "▰", "▱"
+];
+
+const EMBED_WORD = "D-CREATIVO";
+
+export default function AsciiCanvas({
+  imageSrc = "/thinker-bulb.jpg",
+  cellSize = 6.5,
+  className = "",
+}: AsciiCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const { isLoading } = usePreloader();
+  const { colorMode, togglePalette } = useColorPalette();
+  const colorModeRef = useRef(colorMode);
+
+  useEffect(() => {
+    colorModeRef.current = colorMode;
+  }, [colorMode]);
+
+  // Density symbols from light to dark: dots, stars, geometric glyphs, and shading blocks (░, ▒, ▓, ■)
+  const densityChars = [
+    " ", "·", "•", "⚹", "+", "✱", "◇", "❖", "✦", "✱", "✧", "❖", "⚹"
+  ];
+
+  useEffect(() => {
+    if (isLoading) return;
+
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
+
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) return;
+
+    let animationFrameId: number;
+    let isRunning = true;
+
+    let cachedPoints: AsciiPoint[] = [];
+    let lastWidth = 0;
+    let lastHeight = 0;
+    let maxCols = 0;
+    let maxRows = 0;
+
+    const activeWaves: RippleWave[] = [];
+    const matrixStreams: MatrixStream[] = [];
+    let appliedColorMode = colorModeRef.current;
+    let hasPendingColorWave = false;
+    let bulbGlowProgress = 0;
+    let bulbBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0, centerX: 0, centerY: 0, radius: 0 };
+
+    const img = new Image();
+    img.src = imageSrc;
+
+    const offscreenCanvas = document.createElement("canvas");
+    const offscreenCtx = offscreenCanvas.getContext("2d", { willReadFrequently: true });
+
+    let mouseX = -1000;
+    let mouseY = -1000;
+
+    const startTime = performance.now();
+
+    // Calm, slow Matrix Rain streams
+    const initMatrixStreams = (numCols: number) => {
+      matrixStreams.length = 0;
+      const count = Math.min(24, Math.floor(numCols * 0.28));
+      for (let i = 0; i < count; i++) {
+        matrixStreams.push({
+          col: Math.floor(Math.random() * numCols),
+          y: Math.random() * 80 - 40,
+          speed: 0.08 + Math.random() * 0.12, // Calm, smooth fall
+          length: 6 + Math.floor(Math.random() * 8),
+        });
+      }
+    };
+
+    const computePoints = (targetWidth: number, targetHeight: number) => {
+      if (!img.complete || img.naturalWidth === 0 || !offscreenCtx) return;
+
+      const verticalPadding = 8;
+      const availableHeight = Math.max(100, targetHeight - verticalPadding * 2);
+      const availableWidth = targetWidth;
+
+      const imgAspect = img.naturalWidth / img.naturalHeight;
+      let drawHeight = availableHeight;
+      let drawWidth = drawHeight * imgAspect;
+
+      if (drawWidth > availableWidth) {
+        drawWidth = availableWidth;
+        drawHeight = drawWidth / imgAspect;
+      }
+
+      // Moderately shifted to the left with balanced breathing room
+      const destX = Math.max(0, (targetWidth - drawWidth) * 0.35);
+      const destY = verticalPadding + (availableHeight - drawHeight) * 0.5;
+
+      const effectiveCellSize = cellSize;
+      const cols = Math.floor(drawWidth / effectiveCellSize);
+      const rows = Math.floor(drawHeight / effectiveCellSize);
+
+      maxCols = cols;
+      maxRows = rows;
+
+      if (cols <= 0 || rows <= 0) return;
+
+      offscreenCanvas.width = cols;
+      offscreenCanvas.height = rows;
+      offscreenCtx.clearRect(0, 0, cols, rows);
+      offscreenCtx.drawImage(img, 0, 0, cols, rows);
+
+      const imgData = offscreenCtx.getImageData(0, 0, cols, rows);
+      const data = imgData.data;
+
+      const points: AsciiPoint[] = [];
+      const baseCol = COLOR_PALETTE[colorModeRef.current];
+
+      // Embed D-CREATIVO on the stone pedestal base of the statue
+      const centerRow = Math.floor(rows * 0.88);
+      const centerCol = Math.floor(cols * 0.42);
+      const startCol = centerCol - Math.floor(EMBED_WORD.length / 2);
+      const endCol = startCol + EMBED_WORD.length - 1;
+
+      // Track bulb bounds for smooth hover detection
+      let bulbMinX = Infinity;
+      let bulbMaxX = -Infinity;
+      let bulbMinY = Infinity;
+      let bulbMaxY = -Infinity;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const isWord = r === centerRow && c >= startCol && c <= endCol;
+          // The light bulb, glowing filament and socket are strictly in the upper region
+          const isBulb = (r / rows < 0.345) && (c / cols >= 0.48 && c / cols <= 0.85);
+
+          const idx = (r * cols + c) * 4;
+          const red = data[idx];
+          const green = data[idx + 1];
+          const blue = data[idx + 2];
+          const alpha = data[idx + 3];
+
+          let brightness = (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
+
+          if (!isWord) {
+            if (alpha < 20) continue;
+            if (brightness < 0.028) continue; // Pure black background cutoff
+          } else {
+            brightness = Math.max(0.2, brightness);
+          }
+
+          // Gentle gamma curve to bring out bronze muscles and glowing bulb filament
+          brightness = Math.min(1, Math.pow(brightness, 0.82) * 1.18);
+
+          const charIndex = Math.min(
+            Math.floor(brightness * densityChars.length),
+            densityChars.length - 1
+          );
+          const char = densityChars[charIndex] || ".";
+
+          const posX = destX + c * effectiveCellSize + effectiveCellSize / 2;
+          const posY = destY + r * effectiveCellSize + effectiveCellSize / 2;
+
+          if (isBulb) {
+            if (posX < bulbMinX) bulbMinX = posX;
+            if (posX > bulbMaxX) bulbMaxX = posX;
+            if (posY < bulbMinY) bulbMinY = posY;
+            if (posY > bulbMaxY) bulbMaxY = posY;
+          }
+
+          points.push({
+            x: posX,
+            y: posY,
+            origX: posX,
+            origY: posY,
+            col: c,
+            row: r,
+            baseChar: char,
+            currentChar: char,
+            brightness,
+            baseAlpha: Math.min(1, Math.max(0.28, brightness * 1.15)),
+            colorR: baseCol.r,
+            colorG: baseCol.g,
+            colorB: baseCol.b,
+            glitchTimer: 0,
+            isWordSlot: isWord,
+            wordIndex: isWord ? c - startCol : undefined,
+            isBulb,
+          });
+        }
+      }
+
+      if (bulbMinX < Infinity) {
+        bulbBounds = {
+          minX: bulbMinX,
+          maxX: bulbMaxX,
+          minY: bulbMinY,
+          maxY: bulbMaxY,
+          centerX: (bulbMinX + bulbMaxX) * 0.5,
+          centerY: (bulbMinY + bulbMaxY) * 0.5,
+          radius: Math.max(bulbMaxX - bulbMinX, bulbMaxY - bulbMinY) * 0.56,
+        };
+      }
+
+      cachedPoints = points;
+      initMatrixStreams(cols);
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const rect = container.getBoundingClientRect();
+      mouseX = e.clientX - rect.left;
+      mouseY = e.clientY - rect.top;
+    };
+
+    const handleMouseLeave = () => {
+      mouseX = -1000;
+      mouseY = -1000;
+    };
+
+    // Slow and fluid wave propagation
+    const triggerWaveAt = (clientX: number, clientY: number) => {
+      const rect = container.getBoundingClientRect();
+      let clickX = clientX - rect.left;
+      let clickY = clientY - rect.top;
+
+      clickX = Math.max(0, Math.min(rect.width, clickX));
+      clickY = Math.max(0, Math.min(rect.height, clickY));
+
+      const nextColor = COLOR_PALETTE[(colorModeRef.current + 1) % COLOR_PALETTE.length];
+      togglePalette();
+
+      const maxR = Math.hypot(rect.width, rect.height) * 1.35;
+
+      activeWaves.push({
+        id: Date.now() + Math.random(),
+        x: clickX,
+        y: clickY,
+        radius: 0,
+        maxRadius: maxR,
+        speed: 9.5, // Slow, fluid propagation (~570px/s)
+        toColor: nextColor,
+      });
+      hasPendingColorWave = true;
+    };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      e.stopPropagation();
+      triggerWaveAt(e.clientX, e.clientY);
+    };
+
+    const handleGlobalPointerDown = (e: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      if (
+        e.clientX >= rect.left - 40 &&
+        e.clientX <= rect.right + 40 &&
+        e.clientY >= rect.top &&
+        e.clientY <= rect.bottom
+      ) {
+        const target = e.target as HTMLElement | null;
+        if (
+          target?.tagName === "BUTTON" ||
+          target?.tagName === "A" ||
+          target?.closest("button") ||
+          target?.closest("a")
+        ) {
+          return;
+        }
+        triggerWaveAt(e.clientX, e.clientY);
+      }
+    };
+
+    container.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("pointerdown", handleGlobalPointerDown);
+
+    window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    window.addEventListener("mouseleave", handleMouseLeave);
+
+    const render = () => {
+      if (!isRunning) return;
+
+      const rect = container.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetWidth = Math.floor(rect.width);
+      const targetHeight = Math.floor(rect.height);
+
+      if (targetWidth > 0 && targetHeight > 0) {
+        if (targetWidth !== lastWidth || targetHeight !== lastHeight) {
+          lastWidth = targetWidth;
+          lastHeight = targetHeight;
+          canvas.width = targetWidth * dpr;
+          canvas.height = targetHeight * dpr;
+          canvas.style.width = `${targetWidth}px`;
+          canvas.style.height = `${targetHeight}px`;
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.scale(dpr, dpr);
+          computePoints(targetWidth, targetHeight);
+        }
+
+        if (cachedPoints.length === 0 && img.complete && img.naturalWidth > 0) {
+          computePoints(targetWidth, targetHeight);
+        }
+
+        if (cachedPoints.length > 0) {
+          ctx.clearRect(0, 0, targetWidth, targetHeight);
+          ctx.font = `600 ${cellSize}px var(--font-geist-mono), monospace`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+
+          if (appliedColorMode !== colorModeRef.current) {
+            if (!hasPendingColorWave) {
+              activeWaves.push({
+                id: Date.now() + Math.random(),
+                x: targetWidth * 0.5,
+                y: targetHeight * 0.5,
+                radius: 0,
+                maxRadius: Math.hypot(targetWidth, targetHeight),
+                speed: 12,
+                toColor: COLOR_PALETTE[colorModeRef.current],
+              });
+            }
+            appliedColorMode = colorModeRef.current;
+            hasPendingColorWave = false;
+          }
+
+          const mouseRadius = 105;
+          const waveWidth = 90; // Wide liquid wave ripple
+          const hoverColor = COLOR_PALETTE[(colorModeRef.current + 1) % COLOR_PALETTE.length];
+
+          // 1. Update active color shockwaves
+          for (let w = activeWaves.length - 1; w >= 0; w--) {
+            const wave = activeWaves[w];
+            wave.radius += wave.speed;
+            if (wave.radius > wave.maxRadius) {
+              for (let i = 0; i < cachedPoints.length; i++) {
+                cachedPoints[i].colorR = wave.toColor.r;
+                cachedPoints[i].colorG = wave.toColor.g;
+                cachedPoints[i].colorB = wave.toColor.b;
+              }
+              activeWaves.splice(w, 1);
+            }
+          }
+
+          // 2. Update Matrix Rain Streams (slow and smooth)
+          for (let s = 0; s < matrixStreams.length; s++) {
+            const stream = matrixStreams[s];
+            stream.y += stream.speed;
+            if (stream.y > maxRows + stream.length) {
+              stream.y = -Math.random() * 25;
+              stream.col = Math.floor(Math.random() * maxCols);
+              stream.speed = 0.08 + Math.random() * 0.12;
+              stream.length = 6 + Math.floor(Math.random() * 8);
+            }
+          }
+
+          // Periodic D-CREATIVO embed cycle: 6.0 seconds total, active for 3.2 seconds
+          const now = performance.now();
+          const cycleTime = ((now - startTime) / 1000) % 6.0;
+          const isWordActive = cycleTime < 3.4;
+
+          // Hover detection for the Edison bulb (foco)
+          let isHoveringBulb = false;
+          if (mouseX >= 0 && mouseY >= 0 && bulbBounds.radius > 0) {
+            const distToBulb = Math.hypot(mouseX - bulbBounds.centerX, mouseY - bulbBounds.centerY);
+            if (
+              distToBulb <= bulbBounds.radius ||
+              (mouseX >= bulbBounds.minX - 16 &&
+                mouseX <= bulbBounds.maxX + 16 &&
+                mouseY >= bulbBounds.minY - 24 &&
+                mouseY <= bulbBounds.maxY + 15)
+            ) {
+              isHoveringBulb = true;
+            }
+          }
+
+          // Smooth warm glow transition (organic incandescent heating/cooling)
+          const targetBulbGlow = isHoveringBulb ? 1.0 : 0.0;
+          bulbGlowProgress += (targetBulbGlow - bulbGlowProgress) * 0.12;
+
+          // 3. Render ASCII Points with Matrix stream & hover dynamics
+          const numPoints = cachedPoints.length;
+          for (let i = 0; i < numPoints; i++) {
+            const pt = cachedPoints[i];
+            let posX = pt.origX;
+            let posY = pt.origY;
+            let alpha = pt.baseAlpha;
+            let r = pt.colorR;
+            let g = pt.colorG;
+            let b = pt.colorB;
+            let displayChar = pt.currentChar;
+
+            // Check Matrix rain stream
+            for (let s = 0; s < matrixStreams.length; s++) {
+              const stream = matrixStreams[s];
+              if (stream.col === pt.col) {
+                const distY = pt.row - stream.y;
+                if (distY >= 0 && distY <= stream.length) {
+                  // Head of stream: glowing glyph
+                  if (distY < 1.4) {
+                    alpha = 1.0;
+                    displayChar = MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)];
+                    r = Math.min(255, r + 80);
+                    g = Math.min(255, g + 80);
+                    b = Math.min(255, b + 80);
+                  } else if (distY < 4) {
+                    alpha = Math.min(1, alpha + 0.3);
+                  }
+                  break;
+                }
+              }
+            }
+
+            // Subtle random glyph mutation (reduced frequency for calm Matrix flow)
+            if (pt.glitchTimer > 0) {
+              pt.glitchTimer--;
+              if (pt.glitchTimer === 0) {
+                pt.currentChar = pt.baseChar;
+              }
+            } else if (Math.random() < 0.0015) {
+              pt.currentChar = MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)];
+              pt.glitchTimer = 10 + Math.floor(Math.random() * 20);
+            }
+
+            // Embedded "D-CREATIVO" strictly as pure ASCII characters on the pedestal
+            if (pt.isWordSlot && typeof pt.wordIndex === "number") {
+              if (isWordActive) {
+                if (cycleTime < 0.35 || cycleTime > 3.0) {
+                  displayChar = Math.random() > 0.4 ? EMBED_WORD[pt.wordIndex] : MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)];
+                } else {
+                  displayChar = EMBED_WORD[pt.wordIndex];
+                }
+                alpha = 1.0;
+                r = 255;
+                g = 255;
+                b = 255;
+              } else {
+                displayChar = pt.baseChar || ".";
+                alpha = 0.35;
+              }
+            }
+
+            // Apply active ripple wave effects
+            for (let w = 0; w < activeWaves.length; w++) {
+              const wave = activeWaves[w];
+              const wdx = pt.origX - wave.x;
+              const wdy = pt.origY - wave.y;
+              const dist = Math.sqrt(wdx * wdx + wdy * wdy);
+              const delta = dist - wave.radius;
+
+              if (dist <= wave.radius) {
+                r = wave.toColor.r;
+                g = wave.toColor.g;
+                b = wave.toColor.b;
+                pt.colorR = r;
+                pt.colorG = g;
+                pt.colorB = b;
+              }
+
+              if (Math.abs(delta) < waveWidth) {
+                const normDelta = delta / waveWidth; // -1 to 1
+                const crestForce = Math.sin((1 - Math.abs(normDelta)) * Math.PI * 0.5);
+                const displacement = crestForce * 6.5;
+
+                const dirX = wdx / (dist || 1);
+                const dirY = wdy / (dist || 1);
+                posX += dirX * displacement;
+                posY += dirY * displacement;
+
+                // Fluid cross-fade color blending as wave washes through
+                const blend = (normDelta + 1) * 0.5; // 0 to 1
+                r = Math.round(pt.colorR * blend + wave.toColor.r * (1 - blend));
+                g = Math.round(pt.colorG * blend + wave.toColor.g * (1 - blend));
+                b = Math.round(pt.colorB * blend + wave.toColor.b * (1 - blend));
+
+                alpha = Math.min(1, alpha + crestForce * 0.45);
+              }
+            }
+
+            // Brush the statue with the opposite palette color while preserving the wave motion.
+            if (mouseX >= 0 && mouseY >= 0) {
+              const dx = mouseX - pt.origX;
+              const dy = mouseY - pt.origY;
+              const dist = Math.sqrt(dx * dx + dy * dy);
+
+              if (dist < mouseRadius) {
+                const hoverFactor = 1 - dist / mouseRadius;
+                alpha = Math.min(1, alpha + hoverFactor * 0.45);
+                posX += (dx / (dist || 1)) * -4.0 * hoverFactor;
+                posY += (dy / (dist || 1)) * -4.0 * hoverFactor;
+                const colorBlend = Math.min(1, hoverFactor * 1.35);
+                r = Math.round(r * (1 - colorBlend) + hoverColor.r * colorBlend);
+                g = Math.round(g * (1 - colorBlend) + hoverColor.g * colorBlend);
+                b = Math.round(b * (1 - colorBlend) + hoverColor.b * colorBlend);
+              }
+            }
+
+            // Warm incandescent golden-amber glow when cursor is hovering over the bulb (foco)
+            if (pt.isBulb && bulbGlowProgress > 0.002) {
+              const p = bulbGlowProgress;
+              const br = pt.brightness;
+              let yR: number;
+              let yG: number;
+              let yB: number;
+
+              if (br > 0.60) {
+                // Core filament: brilliant incandescent warm golden-yellow
+                const t = (br - 0.60) / 0.40;
+                yR = 255;
+                yG = Math.round(235 + t * 20); // 235 -> 255
+                yB = Math.round(75 + t * 95);  // 75 -> 170 (luminous warm core)
+              } else if (br > 0.25) {
+                // Filament coils & inner glass: rich amber gold
+                const t = (br - 0.25) / 0.35;
+                yR = 255;
+                yG = Math.round(180 + t * 55); // 180 -> 235
+                yB = Math.round(15 + t * 60);  // 15 -> 75
+              } else {
+                // Outer glass perimeter & ambient warm halo
+                const t = Math.max(0, br / 0.25);
+                yR = Math.round(240 + t * 15); // 240 -> 255
+                yG = Math.round(140 + t * 40); // 140 -> 180
+                yB = Math.round(5 + t * 10);   // 5 -> 15
+              }
+
+              // Smoothly blend from active ivory or white to the incandescent bulb glow.
+              r = Math.round(r * (1 - p) + yR * p);
+              g = Math.round(g * (1 - p) + yG * p);
+              b = Math.round(b * (1 - p) + yB * p);
+
+              // Organic filament shimmer when illuminated
+              if (br > 0.45) {
+                const shimmer = Math.sin(now * 0.008 + pt.row * 0.35 + pt.col * 0.2) * 0.05;
+                alpha = Math.min(1.0, alpha + p * 0.28 + shimmer);
+              } else {
+                alpha = Math.min(1.0, alpha + p * 0.16);
+              }
+            }
+
+            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+            ctx.fillText(displayChar, posX, posY);
+          }
+        }
+      }
+
+      animationFrameId = requestAnimationFrame(render);
+    };
+
+    img.onload = () => {
+      const rect = container.getBoundingClientRect();
+      computePoints(Math.floor(rect.width), Math.floor(rect.height));
+    };
+
+    if (img.complete) {
+      const rect = container.getBoundingClientRect();
+      computePoints(Math.floor(rect.width), Math.floor(rect.height));
+    }
+
+    render();
+
+    return () => {
+      isRunning = false;
+      container.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("pointerdown", handleGlobalPointerDown);
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseleave", handleMouseLeave);
+      cancelAnimationFrame(animationFrameId);
+    };
+  }, [imageSrc, cellSize, isLoading, togglePalette]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={`w-full h-full select-none pointer-events-auto cursor-pointer transition-opacity duration-700 ease-out ${isLoading ? "opacity-0" : "opacity-100"
+        } ${className}`}
+      title="Haz clic para expandir una onda de color"
+    >
+      <canvas ref={canvasRef} className="w-full h-full block" />
+    </div>
+  );
+}

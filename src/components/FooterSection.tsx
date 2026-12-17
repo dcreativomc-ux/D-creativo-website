@@ -1,0 +1,241 @@
+"use client";
+
+import React, { useState } from "react";
+import InteractiveCtaButton from "./InteractiveCtaButton";
+import HandsAsciiCanvas from "./HandsAsciiCanvas";
+
+export default function FooterSection() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [hoveredLetter, setHoveredLetter] = useState<number | null>(null);
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!email.trim()) return;
+
+    setStatus("loading");
+    setErrorMessage("");
+
+    try {
+      const res = await fetch("/api/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre: name, email: email.trim() }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Error al procesar la suscripción.");
+      }
+
+      setStatus("success");
+      setName("");
+      setEmail("");
+      setTimeout(() => setStatus("idle"), 5000);
+    } catch (err: unknown) {
+      console.error(err);
+      setStatus("error");
+      const msg = err instanceof Error ? err.message : "Error al procesar la suscripción.";
+      setErrorMessage(msg);
+      setTimeout(() => setStatus("idle"), 5000);
+    }
+  };
+
+  return (
+    <footer
+      className="relative w-full bg-[#141314] text-[#eeeeee] overflow-hidden flex flex-col justify-between pb-0 select-none"
+      style={{
+        minHeight: "100svh",
+        paddingTop: "clamp(60px, 8vh, 96px)",
+      }}
+    >
+      {/* Top 2-Columns Row: Newsletter on left, Contacts on right */}
+      <div
+        className="relative z-30 w-full"
+        style={{
+          paddingLeft: "clamp(20px, 2.5vw, 40px)",
+          paddingRight: "clamp(20px, 2.5vw, 40px)",
+          paddingTop: "clamp(16px, 2vh, 32px)",
+        }}
+      >
+        <div className="grid w-full grid-cols-1 items-start gap-12 lg:grid-cols-[1.2fr_0.7fr_1fr] lg:gap-0">
+
+          {/* Column 1: Newsletter Form & Status (Width 300px) */}
+          <div className="w-full max-w-[468px]">
+            <h3 className="font-sans text-sm sm:text-base font-medium text-[#ffffff] mb-6 tracking-normal">
+              No te pierdas las próximas actualizaciones.
+            </h3>
+
+            <form onSubmit={handleSubmit} className="w-full">
+              <div>
+                <input
+                  type="text"
+                  placeholder="Nombre"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  disabled={status === "loading"}
+                  className="w-full h-10 px-3.5 bg-[#202022] border border-white/20 text-xs sm:text-sm text-[#ffffff] placeholder:text-[#999999] font-sans focus:outline-none focus:border-white/50 transition-colors mb-2.5 rounded-none disabled:opacity-50"
+                />
+              </div>
+              <div>
+                <input
+                  type="email"
+                  placeholder="Correo electrónico"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  disabled={status === "loading"}
+                  className="w-full h-10 px-3.5 bg-[#202022] border border-white/20 text-xs sm:text-sm text-[#ffffff] placeholder:text-[#999999] font-sans focus:outline-none focus:border-white/50 transition-colors mb-3 rounded-none disabled:opacity-50"
+                />
+              </div>
+              <br />
+              <div className="w-full">
+                <InteractiveCtaButton
+                  text={
+                    status === "loading"
+                      ? "ENVIANDO..."
+                      : status === "success"
+                      ? "¡SUSCRITO!"
+                      : "SUSCRIBIRSE"
+                  }
+                  variant="white"
+                  onClick={() => handleSubmit()}
+                />
+              </div>
+
+              {status === "success" && (
+                <p className="font-sans text-xs text-[#e6d4be] mt-2 font-medium">
+                  ¡Gracias por suscribirte! Te hemos enviado la confirmación a tu correo.
+                </p>
+              )}
+
+              {status === "error" && (
+                <p className="font-sans text-xs text-rose-400 mt-2 font-medium">
+                  {errorMessage}
+                </p>
+              )}
+
+              {status === "idle" && (
+                <p className="font-sans text-xs text-[#999999] mt-2">
+                  Cancela tu suscripción en cualquier momento.
+                </p>
+              )}
+            </form>
+          </div>
+
+          {/* Right Column: Contact & Legal */}
+          <div className="flex w-full flex-col space-y-6 lg:col-start-3 lg:w-fit lg:justify-self-end lg:items-start">
+            {/* Emails & Phone */}
+            <div className="flex flex-col space-y-1.5 font-sans text-sm sm:text-base">
+              <a
+                href="mailto:contact@dcreativo.mx"
+                className="text-[#ffffff] hover:text-[#e6d4be] underline underline-offset-4 decoration-white/40 hover:decoration-[#e6d4be] transition-colors"
+              >
+                contact@dcreativo.mx
+              </a>
+              <a
+                href="tel:+529581305305"
+                className="text-[#ffffff] hover:text-[#e6d4be] underline underline-offset-4 decoration-white/40 hover:decoration-[#e6d4be] transition-colors"
+              >
+                +52 958 130 5305
+              </a>
+            </div>
+
+            <div className="flex flex-col items-start gap-2 pt-1 text-[#999999]">
+              <div className="flex items-center gap-3">
+                <a href="https://www.facebook.com/dcreativo.gerencia" target="_blank" rel="noreferrer" aria-label="Facebook" className="transition-colors hover:text-[#e6d4be]">
+                  <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden="true">
+                    <path d="M13.7 21v-8h2.7l.4-3h-3.1V8.1c0-.9.3-1.5 1.6-1.5h1.7V3.9c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.4V10H7.5v3h2.8v8h3.4Z" />
+                  </svg>
+                </a>
+                <a href="https://www.instagram.com/dcreativo.mx/" target="_blank" rel="noreferrer" aria-label="Instagram" className="transition-colors hover:text-[#e6d4be]">
+                  <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current stroke-[1.8]" aria-hidden="true">
+                    <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+                    <circle cx="12" cy="12" r="4" />
+                    <circle cx="17.5" cy="6.5" r="1" className="fill-current stroke-none" />
+                  </svg>
+                </a>
+                <a href="https://www.tiktok.com/@dcreativo.mx?is_from_webapp=1&sender_device=pc" target="_blank" rel="noreferrer" aria-label="TikTok" className="transition-colors hover:text-[#e6d4be]">
+                  <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden="true">
+                    <path d="M14.6 3c.4 2.2 1.7 3.6 3.9 3.8v3c-1.4 0-2.7-.4-3.9-1.2v6.5a5.3 5.3 0 1 1-4.5-5.2v3.1a2.3 2.3 0 1 0 1.5 2.2V3h3Z" />
+                  </svg>
+                </a>
+              </div>
+              <span className="hidden sm:flex items-center gap-2 font-mono text-xs">
+                <span className="border border-white/20 bg-[#262628] px-1.5 py-0.5 text-[10px] text-[#ffffff]">D</span>
+                cambiar colores
+              </span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      {/* Middle Section: Michelangelo Hands ASCII Art & Dead-Center Copyright */}
+      <div className="relative my-auto h-[260px] w-full overflow-hidden sm:h-[380px] md:h-[440px] lg:h-[480px]">
+        {/* Left Hand: Pure white ASCII Art reaching towards center */}
+        <div className="absolute left-0 top-0 bottom-0 w-[27vw] sm:w-[38vw] md:w-[46vw] max-w-[660px] pointer-events-auto z-10">
+          <HandsAsciiCanvas
+            imageSrc="/hands-left-tight.png"
+            align="left"
+            color="white"
+            cellSize={7.5}
+            className="w-full h-full"
+          />
+        </div>
+
+        {/* Center Copyright Notice: Pure text centered between fingertips */}
+        <div className="absolute left-1/2 top-[52%] z-20 -translate-x-1/2 -translate-y-1/2 pointer-events-none px-2 w-[min(88vw,320px)] sm:w-auto">
+          <div className="space-y-1 text-center font-sans text-xs sm:text-sm sm:whitespace-nowrap">
+            <p className="text-[11px] sm:text-xs text-[#888888]">© 2026</p>
+            <p className="font-medium text-[#eeeeee] tracking-wide">D-CREATIVO.</p>
+            <p className="text-[11px] sm:text-xs text-[#888888]">Nos encantaría colaborar contigo.</p>
+          </div>
+        </div>
+
+        {/* Right Hand: Warm ivory ASCII Art reaching towards center */}
+        <div className="absolute right-0 top-0 bottom-0 w-[27vw] sm:w-[38vw] md:w-[46vw] max-w-[660px] pointer-events-auto z-10">
+          <HandsAsciiCanvas
+            imageSrc="/hands-right-tight.png"
+            align="right"
+            color="ivory"
+            cellSize={7.5}
+            className="w-full h-full"
+          />
+        </div>
+      </div>
+
+      {/* Bottom interactive watermark */}
+      <div className="relative z-0 w-full overflow-hidden pointer-events-none select-none text-center pb-12 sm:pb-4">
+        <h1
+          className="footer-wordmark pointer-events-auto cursor-crosshair text-[16.2vw] font-black tracking-[-0.05em] leading-[0.76] text-[#242426] uppercase"
+          style={{
+            fontFamily: "var(--font-geist-sans), sans-serif",
+            textTransform: "none",
+          }}
+          aria-label="D-CREATIVO"
+          onPointerLeave={() => setHoveredLetter(null)}
+        >
+          {Array.from("D-CREATIVO").map((letter, index) => {
+            const distance = hoveredLetter === null ? Infinity : Math.abs(hoveredLetter - index);
+            const effectClass = distance === 0 ? "footer-wordmark-glyph-active" : distance === 1 ? "footer-wordmark-glyph-near" : "";
+
+            return (
+              <span
+                key={`${letter}-${index}`}
+                aria-hidden="true"
+                data-glyph={letter}
+                className={`footer-wordmark-glyph ${effectClass}`}
+                onPointerEnter={() => setHoveredLetter(index)}
+              >
+                {letter}
+              </span>
+            );
+          })}
+        </h1>
+      </div>
+    </footer>
+  );
+}

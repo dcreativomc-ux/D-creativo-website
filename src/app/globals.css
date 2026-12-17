@@ -1,0 +1,258 @@
+@import "tailwindcss";
+
+:root {
+  --color-brand: #e6d4be;
+  --color-brand-light: #f1e4d4;
+  --color-brand-glow: rgba(230, 212, 190, 0.35);
+  --color-black: #141314;
+  --color-dark: #191819;
+  --color-dark-surface: #1e1d1e;
+  --color-white: #ffffff;
+  --color-muted: #8b8a8b;
+  --color-border: rgba(255, 255, 255, 0.08);
+  --color-border-hover: rgba(230, 212, 190, 0.5);
+
+  --background: #141314;
+  --foreground: #ffffff;
+
+  --ease-power3-in-out: cubic-bezier(0.76, 0, 0.24, 1);
+  --ease-power3-out: cubic-bezier(0.33, 1, 0.68, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out-back: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-brand: var(--color-brand);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background-color: #141314;
+  color: #eeeeee;
+  color-scheme: dark;
+  scroll-behavior: smooth;
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  background-color: #141314;
+  color: #eeeeee;
+  min-height: 100vh;
+  overflow-x: hidden;
+  position: relative;
+}
+
+::selection {
+  background: #e6d4be;
+  color: #141314;
+}
+
+/* Custom minimal scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #141314;
+}
+::-webkit-scrollbar-thumb {
+  background: #2a292a;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #e6d4be;
+}
+
+/* Good-fella 12-column grid system */
+.grid-12 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+/* Clip animations for word reveal */
+.clip-reveal-container {
+  overflow: hidden;
+  display: inline-block;
+  vertical-align: bottom;
+}
+
+.clip-reveal-text {
+  display: inline-block;
+  transform: translateY(115%);
+  transition: transform 1.1s var(--ease-power3-out);
+}
+
+.clip-reveal-active .clip-reveal-text {
+  transform: translateY(0%);
+}
+
+/* Ambient subtle background noise / grid */
+.bg-grid-pattern {
+  background-size: 40px 40px;
+  background-image: 
+    linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+}
+
+/* Stagger animations for squares */
+@keyframes squareReveal {
+  0% {
+    transform: translateX(-24px) scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: translateX(3px) scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-square-1 {
+  animation: squareReveal 0.6s var(--ease-out-back) forwards 0.1s;
+}
+.animate-square-2 {
+  animation: squareReveal 0.6s var(--ease-out-back) forwards 0.25s;
+}
+.animate-square-3 {
+  animation: squareReveal 0.6s var(--ease-out-back) forwards 0.4s;
+}
+.animate-square-4 {
+  animation: squareReveal 0.6s var(--ease-out-back) forwards 0.55s;
+}
+
+/* Pulse animation for status dots */
+@keyframes pulseDot {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.85);
+  }
+}
+
+.animate-pulse-dot {
+  animation: pulseDot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* 4 Domino Cubes Tilt Animation */
+@keyframes dominoTilt {
+  0%, 100% {
+    transform: perspective(280px) rotateY(0deg) rotateZ(0deg) translateY(0);
+  }
+  22% {
+    transform: perspective(280px) rotateY(-40deg) rotateZ(12deg) translateY(-2.5px);
+  }
+  44% {
+    transform: perspective(280px) rotateY(12deg) rotateZ(-3deg) translateY(0);
+  }
+  65% {
+    transform: perspective(280px) rotateY(0deg) rotateZ(0deg) translateY(0);
+  }
+}
+
+/* GPU Hardware-Accelerated Diagonal Blade Guillotine Wipe */
+@keyframes gpuBladeSlide {
+  0% {
+    transform: translate3d(0, -85vh, 0);
+  }
+  100% {
+    transform: translate3d(0, 105vh, 0);
+  }
+}
+
+.gpu-blade-shape {
+  clip-path: polygon(0 80vh, 100% 0, 100% 300vh, 0 300vh);
+  transform: translate3d(0, -85vh, 0);
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+.animate-gpu-blade-exit {
+  animation: gpuBladeSlide 1.85s cubic-bezier(0.76, 0, 0.24, 1) forwards;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+@keyframes wordmarkGlitch {
+  0%, 100% { transform: translate(0, 0); clip-path: inset(0 0 0 0); }
+  25% { transform: translate(-0.045em, -0.025em); clip-path: inset(12% 0 62% 0); }
+  50% { transform: translate(0.055em, 0.02em); clip-path: inset(55% 0 16% 0); }
+  75% { transform: translate(-0.02em, 0.035em); clip-path: inset(28% 0 42% 0); }
+}
+
+.footer-wordmark-glyph {
+  position: relative;
+  display: inline-block;
+  transition: color 180ms ease, transform 240ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms ease;
+}
+
+.footer-wordmark-glyph-active {
+  color: #e6d4be;
+  opacity: 1;
+  transform: translateY(-0.035em) scaleY(1.04);
+}
+
+.footer-wordmark-glyph-active::before,
+.footer-wordmark-glyph-active::after {
+  content: attr(data-glyph);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.footer-wordmark-glyph-active::before {
+  color: #ffffff;
+  animation: wordmarkGlitch 280ms steps(2, end) infinite;
+}
+
+.footer-wordmark-glyph-active::after {
+  color: #e6d4be;
+  animation: wordmarkGlitch 360ms steps(2, end) infinite reverse;
+  opacity: 0.7;
+}
+
+.footer-wordmark-glyph-near {
+  color: #3a3632;
+  transform: translateY(0.025em) rotate(1deg);
+}
+
+/* Orange Block Reveal for Headline */
+@keyframes orangeBlockSweep {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  48% {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+  52% {
+    transform: scaleX(1);
+    transform-origin: right;
+  }
+  100% {
+    transform: scaleX(0);
+    transform-origin: right;
+  }
+}
+
+.animate-block-reveal {
+  animation: orangeBlockSweep 0.85s cubic-bezier(0.77, 0, 0.175, 1) forwards;
+  will-change: transform;
+}

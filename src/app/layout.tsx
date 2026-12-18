@@ -43,10 +43,9 @@ export const metadata: Metadata = {
     "Experiencias digitales a medida, tecnología creativa y arte computacional ASCII.",
   icons: {
     icon: [
-      { url: "/lo.png", sizes: "any" },
-      { url: "/icon.png", type: "image/png", sizes: "192x192" },
+      { url: "/favicon-dark.png?v=5", type: "image/png", sizes: "192x192" },
     ],
-    shortcut: "/lo.png",
+    shortcut: "/favicon-dark.png?v=5",
     apple: "/apple-icon.png",
   },
 };

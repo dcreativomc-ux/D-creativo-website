@@ -180,7 +180,7 @@ export default function ColumnsShowcaseSection() {
                   fill
                   sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 20vw"
                   className="object-cover object-center transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-106"
-                  priority={idx < 2}
+                  loading={idx < 3 ? "eager" : undefined}
                 />
               </div>
 

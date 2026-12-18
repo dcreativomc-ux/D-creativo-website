@@ -196,45 +196,55 @@ export default function Header() {
 
         {/* Expandable Good-Fella-Style Mega Menu Panel */}
         <div
-          className={`mt-2 w-full overflow-hidden pointer-events-auto border border-white/10 bg-[#1c1b1c]/95 backdrop-blur-2xl shadow-[0_28px_70px_rgba(0,0,0,0.7)] transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] origin-top ${
+          className={`mt-2 w-full overflow-y-auto pointer-events-auto border border-white/10 bg-[#1c1b1c]/95 backdrop-blur-2xl shadow-[0_28px_70px_rgba(0,0,0,0.7)] transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] origin-top [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
             isMenuOpen
               ? "max-h-[86vh] opacity-100 translate-y-0"
-              : "max-h-0 opacity-0 -translate-y-4 pointer-events-none border-transparent"
+              : "max-h-0 opacity-0 -translate-y-4 pointer-events-none border-transparent overflow-hidden"
           }`}
           aria-hidden={!isMenuOpen}
         >
-          <div className="grid grid-cols-1 gap-10 p-7 sm:p-10 lg:grid-cols-[1.15fr_0.95fr_1.45fr] lg:gap-12 lg:p-12">
+          <div className="grid grid-cols-1 gap-10 p-6 sm:p-10 lg:grid-cols-[1.25fr_0.9fr_1.35fr] lg:gap-12 lg:p-12">
             {/* Column 1: Primary Navigation */}
             <nav aria-label="Navegación principal" className="flex flex-col justify-between gap-3">
-              <ul className="flex flex-col space-y-2.5 sm:space-y-3">
+              <ul className="flex flex-col space-y-2 sm:space-y-3">
                 {NAV_ITEMS.map((item, idx) => {
                   const isActive = pathname === item.href;
                   return (
                     <li
                       key={item.href}
                       style={{
-                        transitionDelay: isMenuOpen ? `${120 + idx * 75}ms` : "0ms",
+                        transitionDelay: isMenuOpen ? `${100 + idx * 70}ms` : "0ms",
                       }}
                       className={`transition-all duration-600 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                        isMenuOpen ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
+                        isMenuOpen ? "opacity-100 translate-y-0" : "opacity-0 translate-y-5"
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => navigateTo(item.href, item.href === "/contacto")}
-                        className={`group flex items-center gap-4 text-left font-sans text-4xl sm:text-5xl lg:text-[54px] font-medium tracking-tight leading-[1.08] uppercase transition-all duration-300 cursor-pointer ${
+                        className={`group flex items-center gap-4 sm:gap-5 text-left font-sans text-5xl sm:text-6xl lg:text-[68px] xl:text-[74px] font-medium tracking-tight leading-[1.02] uppercase transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
                           isActive
                             ? "text-[#e6d4be]"
                             : "text-[#eeeeee] hover:text-[#e6d4be] hover:translate-x-2"
                         }`}
                       >
-                        <span
-                          className={`inline-block h-3.5 w-3.5 shrink-0 transition-all duration-400 ${
-                            isActive
-                              ? "bg-[#e6d4be] scale-100"
-                              : "bg-[#e6d4be]/0 scale-0 group-hover:bg-[#e6d4be]/70 group-hover:scale-85"
-                          }`}
-                        />
+                        <span className="relative inline-flex h-4 w-4 sm:h-5 sm:w-5 shrink-0 items-center justify-center">
+                          {/* Square indicator */}
+                          <span
+                            className={`absolute inset-0 bg-[#e6d4be] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-0 group-hover:rotate-90 group-hover:opacity-0 ${
+                              isActive ? "scale-100 opacity-100" : "scale-0 opacity-0"
+                            }`}
+                          />
+                          {/* Thick rotating asterisk on hover */}
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-0 flex items-center justify-center scale-0 -rotate-90 opacity-0 transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 group-hover:rotate-90 group-hover:opacity-100"
+                          >
+                            <span className="absolute h-[3.5px] w-full bg-[#e6d4be]" />
+                            <span className="absolute h-[3.5px] w-full rotate-60 bg-[#e6d4be]" />
+                            <span className="absolute h-[3.5px] w-full -rotate-60 bg-[#e6d4be]" />
+                          </span>
+                        </span>
                         <span>{item.label}</span>
                       </button>
                     </li>

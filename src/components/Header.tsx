@@ -62,7 +62,7 @@ export default function Header() {
     <>
       <header
         className={`fixed top-3 sm:top-4 md:top-5 left-0 right-0 z-50 pointer-events-none transition-all duration-500 ease-out ${
-          isLoading || isFooterVisible || isScrollingDown ? "-translate-y-[150%] opacity-0" : "translate-y-0 opacity-100"
+          isLoading ? "-translate-y-[150%] opacity-0" : "translate-y-0 opacity-100"
         }`}
         style={{
           paddingLeft: "clamp(12px, 1.8vw, 24px)",

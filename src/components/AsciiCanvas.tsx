@@ -53,6 +53,16 @@ interface MatrixStream {
   length: number;
 }
 
+interface BulbSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  char: string;
+  heat: number; // 1.0 (hot yellow) -> 0.0 (cooled out)
+  onFloor: boolean;
+}
+
 // Warm ivory and pure white form the interactive ASCII palette.
 const COLOR_PALETTE: ColorRGB[] = [
   { r: 230, g: 212, b: 190 }, // 1. Marfil cálido (#E6D4BE)
@@ -106,6 +116,9 @@ export default function AsciiCanvas({
 
     const activeWaves: RippleWave[] = [];
     const matrixStreams: MatrixStream[] = [];
+    const activeSparks: BulbSpark[] = [];
+    let bodyGrid: Uint8Array | null = null;
+    let gridMeta = { cols: 0, rows: 0, cell: 1, destX: 0, destY: 0, floorY: 0 };
     let appliedColorMode = colorModeRef.current;
     let hasPendingColorWave = false;
     let bulbGlowProgress = 0;
@@ -262,6 +275,26 @@ export default function AsciiCanvas({
         };
       }
 
+      // Build fast O(1) collision grid for the Thinker's silhouette (head, shoulders, back)
+      const solidGrid = new Uint8Array(cols * rows);
+      let maxBodyY = destY + rows * effectiveCellSize - 4;
+      for (let i = 0; i < points.length; i++) {
+        const pt = points[i];
+        if (!pt.isBulb && pt.brightness > 0.14) {
+          solidGrid[pt.row * cols + pt.col] = 1;
+          if (pt.origY > maxBodyY) maxBodyY = pt.origY;
+        }
+      }
+      bodyGrid = solidGrid;
+      gridMeta = {
+        cols,
+        rows,
+        cell: effectiveCellSize,
+        destX,
+        destY,
+        floorY: Math.min(targetHeight - 6, maxBodyY),
+      };
+
       cachedPoints = points;
       initMatrixStreams(cols);
     };
@@ -301,6 +334,35 @@ export default function AsciiCanvas({
         toColor: nextColor,
       });
       hasPendingColorWave = true;
+
+      // Spawn intelligent ASCII sparks if the user clicked on the Thinker's lightbulb
+      const clickedBulb =
+        bulbBounds.radius > 0 &&
+        (Math.hypot(clickX - bulbBounds.centerX, clickY - bulbBounds.centerY) <= bulbBounds.radius * 1.2 ||
+          (clickX >= bulbBounds.minX - 18 &&
+            clickX <= bulbBounds.maxX + 18 &&
+            clickY >= bulbBounds.minY - 24 &&
+            clickY <= bulbBounds.maxY + 18));
+
+      if (clickedBulb && cachedPoints.length > 0) {
+        const bulbPts = cachedPoints.filter((p) => p.isBulb && p.brightness > 0.18);
+        const spawnCount = Math.min(26, bulbPts.length);
+        for (let s = 0; s < spawnCount; s++) {
+          if (activeSparks.length >= 90) activeSparks.shift();
+          const src = bulbPts[Math.floor(Math.random() * bulbPts.length)];
+          const angle = Math.atan2(src.origY - bulbBounds.centerY, src.origX - bulbBounds.centerX);
+          const speed = 0.7 + Math.random() * 1.4;
+          activeSparks.push({
+            x: src.origX,
+            y: src.origY,
+            vx: Math.cos(angle) * speed + (Math.random() - 0.5) * 1.4,
+            vy: Math.sin(angle) * speed * 0.6 - Math.random() * 1.6,
+            char: src.baseChar || "*",
+            heat: 1.0,
+            onFloor: false,
+          });
+        }
+      }
     };
 
     const handlePointerDown = (e: PointerEvent) => {
@@ -598,6 +660,80 @@ export default function AsciiCanvas({
             ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
             ctx.fillText(displayChar, posX, posY);
           }
+        }
+      }
+
+      // Simulate and render intelligent lightbulb sparks with Thinker silhouette collision
+      if (activeSparks.length > 0) {
+        for (let s = activeSparks.length - 1; s >= 0; s--) {
+          const sp = activeSparks[s];
+
+          if (!sp.onFloor) {
+            sp.vy += 0.38; // Heavier, more realistic gravity
+            sp.vx *= 0.985;
+            sp.x += sp.vx;
+            sp.y += sp.vy;
+
+            // Check collision with the Thinker's head, shoulders, and back
+            if (bodyGrid && gridMeta.cols > 0) {
+              const col = Math.floor((sp.x - gridMeta.destX) / gridMeta.cell);
+              const row = Math.floor((sp.y - gridMeta.destY) / gridMeta.cell);
+              if (col >= 1 && col < gridMeta.cols - 1 && row >= 0 && row < gridMeta.rows) {
+                if (bodyGrid[row * gridMeta.cols + col] === 1 && sp.vy > 0) {
+                  // Determine surface slope (left vs right) to slide naturally down head/back
+                  const leftSolid = bodyGrid[row * gridMeta.cols + (col - 1)] === 1 ? 1 : 0;
+                  const rightSolid = bodyGrid[row * gridMeta.cols + (col + 1)] === 1 ? 1 : 0;
+                  const slideDir = leftSolid > rightSolid ? 1 : rightSolid > leftSolid ? -1 : sp.vx >= 0 ? 1 : -1;
+
+                  sp.y -= gridMeta.cell * 0.45;
+                  sp.vy = -Math.abs(sp.vy) * 0.14;
+                  sp.vx = sp.vx * 0.45 + slideDir * (0.45 + Math.random() * 0.4);
+                  sp.heat = Math.max(0.45, sp.heat - 0.04);
+                }
+              }
+            }
+
+            // Floor collision where the character cuts off
+            if (sp.y >= gridMeta.floorY) {
+              sp.y = gridMeta.floorY;
+              sp.vy = -sp.vy * 0.06;
+              sp.vx *= 0.72;
+              if (Math.abs(sp.vy) < 0.8) {
+                sp.vy = 0;
+                sp.onFloor = true;
+              }
+            }
+          } else {
+            // Settle and cool down on the floor
+            sp.x += sp.vx;
+            sp.vx *= 0.82;
+            sp.heat -= 0.016;
+          }
+
+          if (sp.heat <= 0) {
+            activeSparks.splice(s, 1);
+            continue;
+          }
+
+          // Color by remaining heat: bright yellow -> warm amber -> cooling ember
+          let sr = 255;
+          let sg = 238;
+          let sb = 100;
+          if (sp.heat <= 0.35) {
+            const t = sp.heat / 0.35;
+            sr = Math.round(160 + t * 95);
+            sg = Math.round(55 + t * 110);
+            sb = Math.round(20 + t * 25);
+          } else if (sp.heat <= 0.7) {
+            const t = (sp.heat - 0.35) / 0.35;
+            sr = 255;
+            sg = Math.round(165 + t * 73);
+            sb = Math.round(45 + t * 55);
+          }
+
+          const sAlpha = Math.min(1, sp.heat * 2.4);
+          ctx.fillStyle = `rgba(${sr}, ${sg}, ${sb}, ${sAlpha})`;
+          ctx.fillText(sp.char, sp.x, sp.y);
         }
       }
 

@@ -72,7 +72,7 @@ export default function Header() {
         <div
           className={`w-full h-[62px] md:h-[66px] flex items-center justify-between pointer-events-auto transition-all duration-300 ease-out ${
             isScrolled
-              ? "bg-[#333333] border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.4)]"
+              ? "bg-[#141314]/70 backdrop-blur-xl border border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
               : "bg-transparent border border-transparent"
           }`}
           style={{

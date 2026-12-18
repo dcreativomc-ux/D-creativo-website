@@ -21,11 +21,11 @@ const PreloaderContext = createContext<PreloaderContextType>({
 export const usePreloader = () => useContext(PreloaderContext);
 
 export function PreloaderProvider({ children }: { children: React.ReactNode }) {
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
 
   const replayPreloader = useCallback(() => {
-    setIsLoading(true);
+    // Disabled blocking preloader in favor of vertical-line page transition
   }, []);
 
   const finishPreloader = useCallback(() => {
@@ -38,8 +38,8 @@ export function PreloaderProvider({ children }: { children: React.ReactNode }) {
       if (callback) callback();
       setTimeout(() => {
         setIsTransitioning(false);
-      }, 1400);
-    }, 800);
+      }, 600);
+    }, 680);
   }, []);
 
   useEffect(() => {

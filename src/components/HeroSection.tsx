@@ -43,13 +43,6 @@ export default function HeroSection() {
           cellSize={6.5}
           className="w-full h-full"
         />
-
-        {/* Click Wave Hint */}
-        <div className="absolute bottom-8 right-2 sm:right-6 z-50 flex flex-col items-end gap-1.5 pointer-events-auto select-none">
-          <span className="font-mono text-[10px] text-[#e6d4be] tracking-wider uppercase bg-[#1a191a]/85 backdrop-blur-md px-2.5 py-1 border border-white/10 shadow-lg">
-
-          </span>
-        </div>
       </div>
 
       {/* Main content — vertically centered with clearance below the header */}

@@ -212,15 +212,15 @@ export default function ColumnsShowcaseSection() {
                   }`}
               >
                 {/* Title and Bracketed Tag Row */}
-                <div className="flex flex-col gap-1 mb-2">
-                  <h3 className="font-mono text-sm tracking-[0.1em] text-white font-bold uppercase">
+                <div className="flex flex-col gap-1 mb-2.5">
+                  <h3 className="font-mono text-sm sm:text-[15px] tracking-[0.08em] text-white font-bold uppercase">
                     {project.title}
                   </h3>
 
                 </div>
 
                 {project.services ? (
-                  <ul className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[9px] leading-[1.3] text-[#c0bfc0] uppercase">
+                  <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 font-mono text-[10.5px] sm:text-[11px] leading-[1.4] text-[#d4d3d4] uppercase">
                     {project.services.map((service) => (
                       <li key={service} className="before:mr-1 before:text-[#e6d4be] before:content-['+']">
                         {service}
@@ -228,7 +228,7 @@ export default function ColumnsShowcaseSection() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="font-sans text-[12px] text-[#c0bfc0] leading-[1.5] line-clamp-2">
+                  <p className="font-sans text-[13px] text-[#d4d3d4] leading-[1.5] line-clamp-2">
                     {project.description}
                   </p>
                 )}

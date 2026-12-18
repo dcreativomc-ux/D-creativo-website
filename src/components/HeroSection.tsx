@@ -51,26 +51,58 @@ export default function HeroSection() {
       >
         <div className="max-w-xl lg:max-w-2xl pointer-events-auto">
 
-          {/* Main Headline with Orange Block Sweep Reveal (matches reference) */}
+          {/* Main Headline with Sequential 2-Line Block Sweep Reveal */}
           <div className="relative inline-block overflow-visible">
-            {hasRevealed && (
-              <div
-                className="absolute inset-y-0 left-0 bg-[#e6d4be] z-20 pointer-events-none animate-block-reveal"
-                style={{
-                  borderLeft: "6px solid #ffffff",
-                  width: "100%",
-                }}
-              />
-            )}
             <h1
-              className="font-[family-name:var(--font-dm-serif-display)] text-[34px] sm:text-5xl md:text-6xl lg:text-[80px] xl:text-[88px] font-normal tracking-[-0.035em] leading-[1.08] text-[#eeeeee] transition-all duration-1000 ease-[cubic-bezier(0.16,1,0.3,1)]"
-              style={{
-                opacity: hasRevealed ? 1 : 0,
-                transform: hasRevealed ? "translateY(0px)" : "translateY(16px)",
-              }}
+              className="font-[family-name:var(--font-dm-serif-display)] text-[34px] sm:text-5xl md:text-6xl lg:text-[80px] xl:text-[88px] font-normal tracking-[-0.035em] leading-[1.08] text-[#eeeeee]"
             >
-              <span className="block sm:whitespace-nowrap">LLEVAMOS <span className="italic">TU MARCA</span></span>
-              <span className="block">A OTRO NIVEL</span>
+              <span className="relative inline-block sm:whitespace-nowrap">
+                {hasRevealed && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-y-0 left-0 bg-[#e6d4be] z-20 pointer-events-none animate-block-reveal"
+                    style={{
+                      borderLeft: "6px solid #ffffff",
+                      width: "100%",
+                    }}
+                  />
+                )}
+                <span
+                  className="inline-block transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                  style={{
+                    opacity: hasRevealed ? 1 : 0,
+                    transform: hasRevealed ? "translateY(0px)" : "translateY(14px)",
+                    transitionDelay: "180ms",
+                  }}
+                >
+                  LLEVAMOS <span className="italic">TU MARCA</span>
+                </span>
+              </span>
+              <br />
+              <span className="relative inline-block mt-1">
+                {hasRevealed && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-y-0 left-0 bg-[#e6d4be] z-20 pointer-events-none animate-block-reveal"
+                    style={{
+                      borderLeft: "6px solid #ffffff",
+                      width: "100%",
+                      transform: "scaleX(0)",
+                      animationDelay: "340ms",
+                    }}
+                  />
+                )}
+                <span
+                  className="inline-block transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                  style={{
+                    opacity: hasRevealed ? 1 : 0,
+                    transform: hasRevealed ? "translateY(0px)" : "translateY(14px)",
+                    transitionDelay: "520ms",
+                  }}
+                >
+                  A OTRO NIVEL
+                </span>
+              </span>
             </h1>
           </div>
 

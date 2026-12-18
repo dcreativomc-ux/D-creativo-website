@@ -1,6 +1,19 @@
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 
+const NAME_REGEX = /^[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ\s]+$/;
+const EMAIL_REGEX =
+  /^[a-zA-Z0-9](?:[a-zA-Z0-9._%+-]*[a-zA-Z0-9])?@(?:(?=[a-zA-Z0-9-]*[a-zA-Z])[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export async function POST(request: Request) {
   try {
     const apiKey = process.env.RESEND_API_KEY;
@@ -16,17 +29,18 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { nombre, email } = body;
 
-    if (!email) {
+    const trimmedName = typeof nombre === "string" ? nombre.trim() : "";
+    if (!trimmedName || !NAME_REGEX.test(trimmedName) || trimmedName.length < 2) {
       return NextResponse.json(
-        { error: "Por favor proporciona un correo electrónico." },
+        { error: "El nombre solo puede contener letras y espacios (mínimo 2 caracteres)." },
         { status: 400 }
       );
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    const trimmedEmail = typeof email === "string" ? email.trim() : "";
+    if (!trimmedEmail || !EMAIL_REGEX.test(trimmedEmail)) {
       return NextResponse.json(
-        { error: "Por favor proporciona un correo electrónico válido." },
+        { error: "Por favor proporciona un correo electrónico con dominio válido." },
         { status: 400 }
       );
     }
@@ -34,7 +48,8 @@ export async function POST(request: Request) {
     const resend = new Resend(apiKey);
     const toEmail = process.env.CONTACT_TO_EMAIL || "contact@dcreativo.mx";
     const fromEmail = process.env.RESEND_FROM_EMAIL || "D-CREATIVO <onboarding@resend.dev>";
-    const subscriberName = nombre ? nombre.trim() : "No especificado";
+    const subscriberName = escapeHtml(trimmedName);
+    const safeEmail = escapeHtml(trimmedEmail);
 
     const htmlContent = `
       <!DOCTYPE html>
@@ -67,7 +82,7 @@ export async function POST(request: Request) {
               </div>
               <div class="field" style="margin-bottom: 0;">
                 <div class="label">Correo Electrónico Suscrito</div>
-                <div class="value"><a href="mailto:${email}" style="color: #e6d4be; text-decoration: underline;">${email}</a></div>
+                <div class="value"><a href="mailto:${safeEmail}" style="color: #e6d4be; text-decoration: underline;">${safeEmail}</a></div>
               </div>
             </div>
             <div class="footer">
@@ -81,8 +96,8 @@ export async function POST(request: Request) {
     const data = await resend.emails.send({
       from: fromEmail,
       to: [toEmail],
-      replyTo: email,
-      subject: `Nueva suscripción de newsletter: ${email}`,
+      replyTo: trimmedEmail,
+      subject: `Nueva suscripción de newsletter: ${trimmedEmail}`,
       html: htmlContent,
     });
 

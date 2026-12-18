@@ -25,7 +25,7 @@ export default function HeroSection() {
 
   return (
     <section
-        className="relative flex min-h-[100svh] w-full flex-col justify-between overflow-hidden bg-[#141314] text-[#eeeeee] md:h-screen"
+        className="relative flex min-h-[100svh] w-full flex-col justify-between overflow-hidden bg-[#141314] text-[#eeeeee] md:min-h-screen [@media(max-height:560px)]:h-auto [@media(max-height:560px)]:min-h-[580px] [@media(max-height:560px)]:pt-24"
       style={{
           paddingLeft: "clamp(20px, 2.5vw, 36px)",
         paddingRight: "clamp(20px, 2.5vw, 36px)",
@@ -36,7 +36,7 @@ export default function HeroSection() {
       {/* Right Column Canvas — Rodin's Thinker with glowing bulb */}
       <div
         className="absolute top-0 bottom-0 z-0 flex w-full items-center justify-end overflow-hidden pointer-events-none opacity-20 sm:opacity-30 md:opacity-100 md:z-20 md:w-[55vw] md:pointer-events-auto lg:w-[53vw] transition-opacity duration-700"
-        style={{ right: "clamp(20px, 4.5vw, 75px)" }}
+        style={{ right: "clamp(0px, 1.2vw, 22px)" }}
       >
         <AsciiCanvas
           imageSrc="/Thinkerr.jpeg"

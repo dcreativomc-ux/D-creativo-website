@@ -43,30 +43,26 @@ export default function FooterSection() {
   const leftHandRef = useRef<HTMLDivElement | null>(null);
   const rightHandRef = useRef<HTMLDivElement | null>(null);
   const copyrightInnerRef = useRef<HTMLDivElement | null>(null);
+  const scrollProgressRef = useRef(0);
 
   useEffect(() => {
-    let rafId: number | null = null;
-    let currentProgress = 0;
-    let targetProgress = 0;
-
-    const computeTarget = () => {
+    const computeAndApply = () => {
       const el = handsContainerRef.current;
-      if (!el) return 0;
+      if (!el) return;
       const rect = el.getBoundingClientRect();
       const vh = window.innerHeight || 1;
-      const startTop = vh * 1.15;
-      const endTop = vh * 0.14;
+      const startTop = vh * 1.1;
+      const endTop = vh * 0.18;
       const raw = (startTop - rect.top) / Math.max(1, startTop - endTop);
-      return Math.max(0, Math.min(1, raw));
-    };
+      const progress = Math.max(0, Math.min(1, raw));
+      scrollProgressRef.current = progress;
 
-    const applyTransforms = (progress: number) => {
       const eased = 1 - Math.pow(1 - progress, 3);
       const inv = 1 - eased;
 
-      const scale = 1 + inv * 0.32;
-      const shiftX = inv * 16;
-      const shiftY = inv * 4;
+      const scale = 1 + inv * 0.18;
+      const shiftX = inv * 10;
+      const shiftY = inv * 2.5;
 
       if (leftHandRef.current) {
         leftHandRef.current.style.transform = `translate3d(${shiftX}%, ${-shiftY}%, 0) scale(${scale})`;
@@ -74,44 +70,16 @@ export default function FooterSection() {
       if (rightHandRef.current) {
         rightHandRef.current.style.transform = `translate3d(${-shiftX}%, ${shiftY}%, 0) scale(${scale})`;
       }
-      if (copyrightInnerRef.current) {
-        const textProgress = Math.max(0, Math.min(1, (eased - 0.45) / 0.55));
-        copyrightInnerRef.current.style.opacity = `${textProgress}`;
-        copyrightInnerRef.current.style.transform = `scale(${0.92 + textProgress * 0.08})`;
-      }
     };
 
-    const tick = () => {
-      const diff = targetProgress - currentProgress;
-      if (Math.abs(diff) < 0.001) {
-        currentProgress = targetProgress;
-        applyTransforms(currentProgress);
-        rafId = null;
-        return;
-      }
-      currentProgress += diff * 0.085;
-      applyTransforms(currentProgress);
-      rafId = requestAnimationFrame(tick);
-    };
+    computeAndApply();
 
-    const onScrollOrResize = () => {
-      targetProgress = computeTarget();
-      if (rafId === null) {
-        rafId = requestAnimationFrame(tick);
-      }
-    };
-
-    targetProgress = computeTarget();
-    currentProgress = targetProgress;
-    applyTransforms(currentProgress);
-
-    window.addEventListener("scroll", onScrollOrResize, { passive: true });
-    window.addEventListener("resize", onScrollOrResize, { passive: true });
+    window.addEventListener("scroll", computeAndApply, { passive: true });
+    window.addEventListener("resize", computeAndApply, { passive: true });
 
     return () => {
-      window.removeEventListener("scroll", onScrollOrResize);
-      window.removeEventListener("resize", onScrollOrResize);
-      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", computeAndApply);
+      window.removeEventListener("resize", computeAndApply);
     };
   }, []);
 
@@ -341,12 +309,12 @@ export default function FooterSection() {
       {/* Middle Section: Michelangelo Hands ASCII Art & Dead-Center Copyright */}
       <div
         ref={handsContainerRef}
-        className="relative my-auto h-[260px] w-full overflow-hidden sm:h-[380px] md:h-[440px] lg:h-[480px]"
+        className="relative my-auto h-[260px] w-full overflow-hidden sm:h-[420px] md:h-[480px] lg:h-[520px]"
       >
         {/* Left Hand: Pure white ASCII Art reaching towards center */}
         <div
           ref={leftHandRef}
-          className="absolute left-0 top-0 bottom-0 w-[38vw] sm:w-[38vw] md:w-[41vw] max-w-[580px] pointer-events-auto z-10 origin-left will-change-transform"
+          className="absolute left-0 top-0 bottom-0 w-[38vw] sm:w-[42vw] md:w-[44vw] max-w-[640px] pointer-events-auto z-10 origin-left will-change-transform [backface-visibility:hidden]"
         >
           <HandsAsciiCanvas
             imageSrc="/hands-left-tight.png"
@@ -360,15 +328,26 @@ export default function FooterSection() {
         {/* Electric arcs & micro-sparks bridging the two index fingers */}
         <FingerSparksCanvas
           containerRef={handsContainerRef}
-          leftHandRef={leftHandRef}
-          rightHandRef={rightHandRef}
+          scrollProgressRef={scrollProgressRef}
+          onFirstBurst={() => {
+            const el = copyrightInnerRef.current;
+            if (!el) return;
+            el.classList.remove("opacity-0");
+            el.classList.add("animate-thor-strike");
+          }}
+          onVisibilityChange={(visible) => {
+            const el = copyrightInnerRef.current;
+            if (!el || visible) return;
+            el.classList.remove("animate-thor-strike");
+            el.classList.add("opacity-0");
+          }}
         />
 
-        {/* Center Copyright Notice: Pure text centered between fingertips */}
+        {/* Center Copyright Notice: Revealed by the lightning strike */}
         <div className="absolute left-1/2 top-[62%] sm:top-[64%] z-20 -translate-x-1/2 -translate-y-1/2 pointer-events-none px-4 py-2 w-[min(88vw,340px)] sm:w-auto">
           <div
             ref={copyrightInnerRef}
-            className="space-y-1 text-center font-sans text-xs sm:text-sm sm:whitespace-nowrap will-change-transform"
+            className="space-y-1 text-center font-sans text-xs sm:text-sm sm:whitespace-nowrap opacity-0"
           >
             <p className="text-xs text-[#999999]">© 2026</p>
             <p className="font-medium text-[#eeeeee] tracking-wide">D-CREATIVO.</p>
@@ -379,7 +358,7 @@ export default function FooterSection() {
         {/* Right Hand: Warm ivory ASCII Art reaching towards center */}
         <div
           ref={rightHandRef}
-          className="absolute right-0 top-0 bottom-0 w-[38vw] sm:w-[38vw] md:w-[41vw] max-w-[580px] pointer-events-auto z-10 origin-right will-change-transform"
+          className="absolute right-0 top-0 bottom-0 w-[38vw] sm:w-[42vw] md:w-[44vw] max-w-[640px] pointer-events-auto z-10 origin-right will-change-transform [backface-visibility:hidden]"
         >
           <HandsAsciiCanvas
             imageSrc="/hands-right-tight.png"

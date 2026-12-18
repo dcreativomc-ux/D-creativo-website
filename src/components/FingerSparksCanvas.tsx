@@ -4,8 +4,9 @@ import React, { useEffect, useRef, useState } from "react";
 
 interface FingerSparksCanvasProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
-  leftHandRef: React.RefObject<HTMLDivElement | null>;
-  rightHandRef: React.RefObject<HTMLDivElement | null>;
+  scrollProgressRef: React.MutableRefObject<number>;
+  onFirstBurst?: () => void;
+  onVisibilityChange?: (visible: boolean) => void;
 }
 
 interface Point {
@@ -15,12 +16,12 @@ interface Point {
 
 interface BranchBolt {
   points: Point[];
-  color: "blue" | "yellow";
+  color: "white" | "ivory";
 }
 
 interface BoltSnapshot {
-  blueMain: Point[];
-  yellowMain: Point[];
+  whiteMain: Point[];
+  ivoryMain: Point[];
   branches: BranchBolt[];
 }
 
@@ -32,15 +33,13 @@ interface SparkParticle {
   life: number;
   maxLife: number;
   size: number;
-  color: "blue" | "yellow";
+  color: "white" | "ivory";
 }
 
-// Exact normalized fingertip coordinates & aspect ratios from the hand source images
 const LEFT_HAND_META = {
   aspect: 807 / 410,
   tipNormX: 0.9886,
   tipNormY: 0.7448,
-  align: "left" as const,
   yOffsetFactor: 0.18,
 };
 
@@ -48,48 +47,67 @@ const RIGHT_HAND_META = {
   aspect: 829 / 450,
   tipNormX: 0.0058,
   tipNormY: 0.3405,
-  align: "right" as const,
   yOffsetFactor: 0.68,
 };
 
 /**
- * Replicates HandsAsciiCanvas layout math to find the exact screen position of a fingertip.
+ * Computes fingertip coordinates purely from container dimensions and scroll progress (zero DOM reflows).
  */
-function getFingertipScreenPos(
-  handEl: HTMLElement | null,
-  containerRect: DOMRect,
-  meta: typeof LEFT_HAND_META | typeof RIGHT_HAND_META
-): Point | null {
-  if (!handEl) return null;
-  const targetWidth = handEl.clientWidth;
-  const targetHeight = handEl.clientHeight;
-  if (targetWidth <= 0 || targetHeight <= 0) return null;
+function computeFingertips(
+  w: number,
+  h: number,
+  progress: number
+): { left: Point; right: Point } {
+  const eased = 1 - Math.pow(1 - progress, 3);
+  const inv = 1 - eased;
+  const scale = 1 + inv * 0.18;
+  const shiftXFrac = inv * 0.1;
+  const shiftYFrac = inv * 0.025;
 
-  let drawWidth = targetWidth;
-  let drawHeight = drawWidth / meta.aspect;
-
-  if (drawHeight > targetHeight * 0.92) {
-    drawHeight = targetHeight * 0.92;
-    drawWidth = drawHeight * meta.aspect;
+  let handW: number;
+  if (w < 640) {
+    handW = w * 0.38;
+  } else if (w < 768) {
+    handW = w * 0.42;
+  } else {
+    handW = Math.min(640, w * 0.44);
   }
+  const handH = h;
 
-  const destX = meta.align === "right" ? targetWidth - drawWidth : 0;
-  const extraH = Math.max(0, targetHeight - drawHeight);
-  const destY = extraH * meta.yOffsetFactor;
+  const getLocal = (meta: typeof LEFT_HAND_META, isRight: boolean) => {
+    let drawW = handW;
+    let drawH = drawW / meta.aspect;
+    if (drawH > handH * 0.92) {
+      drawH = handH * 0.92;
+      drawW = drawH * meta.aspect;
+    }
+    const destX = isRight ? handW - drawW : 0;
+    const destY = Math.max(0, handH - drawH) * meta.yOffsetFactor;
+    return {
+      lx: destX + drawW * meta.tipNormX,
+      ly: destY + drawH * meta.tipNormY,
+    };
+  };
 
-  const localX = destX + drawWidth * meta.tipNormX;
-  const localY = destY + drawHeight * meta.tipNormY;
+  const l = getLocal(LEFT_HAND_META, false);
+  const r = getLocal(RIGHT_HAND_META, true);
 
-  const handRect = handEl.getBoundingClientRect();
+  // Left hand has origin-left (x=0, y=h/2)
+  const leftX = handW * shiftXFrac + l.lx * scale;
+  const leftY = handH * 0.5 + (l.ly - handH * 0.5) * scale - handH * shiftYFrac;
+
+  // Right hand has origin-right (x=w, y=h/2)
+  const rightOriginX = w;
+  const rightLocalFromOrigin = r.lx - handW;
+  const rightX = rightOriginX - handW * shiftXFrac + rightLocalFromOrigin * scale;
+  const rightY = handH * 0.5 + (r.ly - handH * 0.5) * scale + handH * shiftYFrac;
+
   return {
-    x: handRect.left - containerRect.left + (localX / targetWidth) * handRect.width,
-    y: handRect.top - containerRect.top + (localY / targetHeight) * handRect.height,
+    left: { x: leftX, y: leftY },
+    right: { x: rightX, y: rightY },
   };
 }
 
-/**
- * Builds an irregular jagged lightning bolt between two points using midpoint displacement.
- */
 function buildJaggedBolt(
   x1: number,
   y1: number,
@@ -128,17 +146,12 @@ function buildJaggedBolt(
   return points;
 }
 
-function generateSnapshot(
-  left: Point,
-  right: Point,
-  isMobile: boolean
-): BoltSnapshot {
+function generateSnapshot(left: Point, right: Point, isMobile: boolean): BoltSnapshot {
   const span = Math.max(16, Math.hypot(right.x - left.x, right.y - left.y));
   const maxDisp = Math.min(isMobile ? 24 : 44, span * 0.25);
-
-  // Two distinct intertwined bolts (one electric blue, one golden yellow) with opposite initial arch
   const archDir = Math.random() > 0.5 ? 1 : -1;
-  const blueMain = buildJaggedBolt(
+
+  const whiteMain = buildJaggedBolt(
     left.x,
     left.y,
     right.x,
@@ -147,7 +160,7 @@ function generateSnapshot(
     5,
     archDir * maxDisp * 0.35
   );
-  const yellowMain = buildJaggedBolt(
+  const ivoryMain = buildJaggedBolt(
     left.x,
     left.y,
     right.x,
@@ -157,13 +170,11 @@ function generateSnapshot(
     -archDir * maxDisp * 0.35
   );
 
-  // Create organic offshoot forks branching out from middle vertices
   const branches: BranchBolt[] = [];
-  const addForks = (source: Point[], color: "blue" | "yellow") => {
+  const addForks = (source: Point[], color: "white" | "ivory") => {
     const startIdx = Math.floor(source.length * 0.22);
     const endIdx = Math.floor(source.length * 0.78);
     const forkCount = isMobile ? 1 : 2;
-
     for (let f = 0; f < forkCount; f++) {
       if (endIdx <= startIdx) continue;
       const idx = startIdx + Math.floor(Math.random() * (endIdx - startIdx));
@@ -172,7 +183,6 @@ function generateSnapshot(
       const length = Math.min(isMobile ? 26 : 52, span * (0.14 + Math.random() * 0.14));
       const endX = origin.x + Math.cos(angle) * length * (Math.random() > 0.5 ? 1 : -1) * 0.6;
       const endY = origin.y + Math.sin(angle) * length;
-
       branches.push({
         points: buildJaggedBolt(origin.x, origin.y, endX, endY, length * 0.35, 3),
         color,
@@ -180,19 +190,27 @@ function generateSnapshot(
     }
   };
 
-  addForks(blueMain, "blue");
-  addForks(yellowMain, "yellow");
+  addForks(whiteMain, "white");
+  addForks(ivoryMain, "ivory");
 
-  return { blueMain, yellowMain, branches };
+  return { whiteMain, ivoryMain, branches };
 }
 
 export default function FingerSparksCanvas({
   containerRef,
-  leftHandRef,
-  rightHandRef,
+  scrollProgressRef,
+  onFirstBurst,
+  onVisibilityChange,
 }: FingerSparksCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isVisible, setIsVisible] = useState(false);
+  const onFirstBurstRef = useRef(onFirstBurst);
+  const onVisibilityChangeRef = useRef(onVisibilityChange);
+
+  useEffect(() => {
+    onFirstBurstRef.current = onFirstBurst;
+    onVisibilityChangeRef.current = onVisibilityChange;
+  }, [onFirstBurst, onVisibilityChange]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -200,9 +218,12 @@ export default function FingerSparksCanvas({
 
     const observer = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => setIsVisible(entry.isIntersecting));
+        entries.forEach((entry) => {
+          setIsVisible(entry.isIntersecting);
+          onVisibilityChangeRef.current?.(entry.isIntersecting);
+        });
       },
-      { threshold: 0.05 }
+      { threshold: 0.65 }
     );
 
     observer.observe(el);
@@ -222,24 +243,27 @@ export default function FingerSparksCanvas({
     let rafId = 0;
     let lastTime = performance.now();
     let elapsedSinceRegen = 999;
-    let cycleTimer = 0;
-    let cycleDuration = 2600; // Wait between sparks (ms)
-    let burstDuration = 520;  // How long each spark burst lasts (ms)
+    const cycleDuration = 2400;
+    let cycleTimer = cycleDuration - 600;
+    let burstDuration = 520;
+    let hasFiredFirstBurst = false;
     let currentSnapshot: BoltSnapshot | null = null;
     let prevSnapshot: BoltSnapshot | null = null;
-    let lastLeft: Point | null = null;
-    let lastRight: Point | null = null;
+    let lastProgress = -1;
     const particles: SparkParticle[] = [];
+
+    let cachedW = container.clientWidth;
+    let cachedH = container.clientHeight;
 
     const syncSize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = container.clientWidth;
-      const h = container.clientHeight;
-      if (w === 0 || h === 0) return;
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
+      cachedW = container.clientWidth;
+      cachedH = container.clientHeight;
+      if (cachedW === 0 || cachedH === 0) return;
+      canvas.width = Math.floor(cachedW * dpr);
+      canvas.height = Math.floor(cachedH * dpr);
+      canvas.style.width = `${cachedW}px`;
+      canvas.style.height = `${cachedH}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
@@ -247,17 +271,15 @@ export default function FingerSparksCanvas({
     const ro = new ResizeObserver(syncSize);
     ro.observe(container);
 
-    const strokeBolt = (
+    // Fast multi-pass glow without CPU-expensive shadowBlur
+    const strokeBoltFast = (
       pts: Point[],
-      glowColor: string,
+      haloColor: string,
       coreColor: string,
       width: number,
-      blur: number,
       alpha: number
     ) => {
       if (pts.length < 2 || alpha <= 0.02) return;
-      ctx.save();
-      ctx.globalAlpha = alpha;
       ctx.beginPath();
       ctx.moveTo(pts[0].x, pts[0].y);
       for (let i = 1; i < pts.length; i++) {
@@ -266,19 +288,22 @@ export default function FingerSparksCanvas({
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
-      // Colored outer glow pass
-      ctx.strokeStyle = glowColor;
-      ctx.lineWidth = width * 2.2;
-      ctx.shadowColor = glowColor;
-      ctx.shadowBlur = blur;
+      // Soft wide halo
+      ctx.globalAlpha = alpha * 0.22;
+      ctx.strokeStyle = haloColor;
+      ctx.lineWidth = width * 4.5;
       ctx.stroke();
 
-      // Bright inner core pass
-      ctx.strokeStyle = coreColor;
-      ctx.lineWidth = width * 0.75;
-      ctx.shadowBlur = blur * 0.4;
+      // Medium glow
+      ctx.globalAlpha = alpha * 0.5;
+      ctx.lineWidth = width * 2.1;
       ctx.stroke();
-      ctx.restore();
+
+      // Crisp inner core
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = width * 0.8;
+      ctx.stroke();
     };
 
     const drawBloom = (
@@ -292,6 +317,7 @@ export default function FingerSparksCanvas({
       grad.addColorStop(0, innerColor);
       grad.addColorStop(0.35, midColor);
       grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.globalAlpha = 1;
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
@@ -306,151 +332,114 @@ export default function FingerSparksCanvas({
 
       if (cycleTimer >= cycleDuration + burstDuration) {
         cycleTimer = 0;
-        cycleDuration = 2200 + Math.random() * 1600;
-        burstDuration = 420 + Math.random() * 240;
+        burstDuration = 420 + Math.random() * 220;
       }
 
-      // 0 when resting, 0..1 envelope during the brief spark burst
       let burstEnvelope = 0;
       if (cycleTimer >= cycleDuration) {
         const t = (cycleTimer - cycleDuration) / burstDuration;
         burstEnvelope = Math.sin(t * Math.PI);
+        if (!hasFiredFirstBurst && t >= 0.15) {
+          hasFiredFirstBurst = true;
+          onFirstBurstRef.current?.();
+        }
       }
 
-      const w = container.clientWidth;
-      const h = container.clientHeight;
-      ctx.clearRect(0, 0, w, h);
+      const progress = scrollProgressRef.current;
+      const progressChanged = Math.abs(progress - lastProgress) > 0.002;
+      lastProgress = progress;
 
-      const containerRect = container.getBoundingClientRect();
-      const left = getFingertipScreenPos(leftHandRef.current, containerRect, LEFT_HAND_META);
-      const right = getFingertipScreenPos(rightHandRef.current, containerRect, RIGHT_HAND_META);
+      ctx.clearRect(0, 0, cachedW, cachedH);
 
-      if (left && right) {
-        const isMobile = w < 640;
-        const regenIntervalMs = 155; // Deliberate, readable electrical pulse (~6.5Hz)
+      const { left, right } = computeFingertips(cachedW, cachedH, progress);
+      const isMobile = cachedW < 640;
 
-        // Check if hands shifted significantly during scroll so bolts stay locked to fingertips
-        const moved =
-          !lastLeft ||
-          !lastRight ||
-          Math.hypot(left.x - lastLeft.x, left.y - lastLeft.y) > 3 ||
-          Math.hypot(right.x - lastRight.x, right.y - lastRight.y) > 3;
-
-        if (!currentSnapshot || elapsedSinceRegen >= regenIntervalMs || moved) {
-          prevSnapshot = currentSnapshot;
-          currentSnapshot = generateSnapshot(left, right, isMobile);
-          if (elapsedSinceRegen >= regenIntervalMs) {
-            elapsedSinceRegen = 0;
-
-            // Emit subtle blue & yellow sparks along the active arc
-            if (particles.length < 24) {
-              const burstCount = isMobile ? 2 : 3;
-              for (let k = 0; k < burstCount; k++) {
-                const t = 0.15 + Math.random() * 0.7;
-                particles.push({
-                  x: left.x + (right.x - left.x) * t + (Math.random() - 0.5) * 10,
-                  y: left.y + (right.y - left.y) * t + (Math.random() - 0.5) * 14,
-                  vx: (Math.random() - 0.5) * 0.7,
-                  vy: (Math.random() - 0.5) * 0.7 - 0.15,
-                  life: 0,
-                  maxLife: 24 + Math.random() * 22,
-                  size: isMobile ? 1.3 : 1.7,
-                  color: Math.random() > 0.5 ? "blue" : "yellow",
-                });
-              }
+      if (burstEnvelope > 0.02 && (!currentSnapshot || elapsedSinceRegen >= 145 || progressChanged)) {
+        prevSnapshot = currentSnapshot;
+        currentSnapshot = generateSnapshot(left, right, isMobile);
+        if (elapsedSinceRegen >= 145) {
+          elapsedSinceRegen = 0;
+          if (particles.length < 18) {
+            const count = isMobile ? 1 : 2;
+            for (let k = 0; k < count; k++) {
+              const t = 0.18 + Math.random() * 0.64;
+              particles.push({
+                x: left.x + (right.x - left.x) * t + (Math.random() - 0.5) * 10,
+                y: left.y + (right.y - left.y) * t + (Math.random() - 0.5) * 12,
+                vx: (Math.random() - 0.5) * 0.65,
+                vy: (Math.random() - 0.5) * 0.65 - 0.15,
+                life: 0,
+                maxLife: 22 + Math.random() * 18,
+                size: isMobile ? 1.2 : 1.6,
+                color: Math.random() > 0.5 ? "white" : "ivory",
+              });
             }
           }
-          lastLeft = left;
-          lastRight = right;
         }
-
-        // Crossfade between previous & current snapshot for silky organic motion
-        const fadeIn = Math.min(1, elapsedSinceRegen / 90);
-        const fadeOut = Math.max(0, 1 - elapsedSinceRegen / 110);
-
-        const drawSnapshot = (snap: BoltSnapshot, alphaMult: number) => {
-          // Pure White bolt (matches left hand)
-          strokeBolt(
-            snap.blueMain,
-            "#ffffff",
-            "#ffffff",
-            isMobile ? 1.2 : 1.5,
-            isMobile ? 12 : 20,
-            0.78 * alphaMult
-          );
-
-          // Warm Ivory / Champagne bolt (matches right hand & brand accent)
-          strokeBolt(
-            snap.yellowMain,
-            "#e6d4be",
-            "#f1e4d4",
-            isMobile ? 1.25 : 1.6,
-            isMobile ? 14 : 22,
-            0.85 * alphaMult
-          );
-
-          // Fork branches
-          for (const br of snap.branches) {
-            if (br.color === "blue") {
-              strokeBolt(br.points, "#ffffff", "#ffffff", 0.7, 8, 0.45 * alphaMult);
-            } else {
-              strokeBolt(br.points, "#e6d4be", "#f1e4d4", 0.75, 10, 0.55 * alphaMult);
-            }
-          }
-        };
-
-        ctx.save();
-        ctx.globalCompositeOperation = "lighter";
-
-        if (burstEnvelope > 0.02) {
-          if (prevSnapshot && fadeOut > 0.05) {
-            drawSnapshot(prevSnapshot, fadeOut * 0.45 * burstEnvelope);
-          }
-          if (currentSnapshot) {
-            drawSnapshot(currentSnapshot, (0.55 + fadeIn * 0.45) * burstEnvelope);
-          }
-        }
-
-        // Ambient fingertip illumination (Pure White on left hand, Warm Ivory on right hand)
-        const pulse = 0.82 + Math.sin(now * 0.005) * 0.18;
-        const glowRadius = isMobile ? 22 : 34;
-        drawBloom(
-          left.x,
-          left.y,
-          glowRadius,
-          `rgba(255, 255, 255, ${0.48 * pulse})`,
-          `rgba(255, 255, 255, ${0.2 * pulse})`
-        );
-        drawBloom(
-          right.x,
-          right.y,
-          glowRadius,
-          `rgba(241, 228, 212, ${0.52 * pulse})`,
-          `rgba(230, 212, 190, ${0.26 * pulse})`
-        );
-
-        // Update & draw drifting white/ivory sparks
-        for (let i = particles.length - 1; i >= 0; i--) {
-          const p = particles[i];
-          p.x += p.vx;
-          p.y += p.vy;
-          p.life++;
-          if (p.life >= p.maxLife) {
-            particles.splice(i, 1);
-            continue;
-          }
-          const alpha = Math.sin((p.life / p.maxLife) * Math.PI) * 0.85;
-          ctx.fillStyle =
-            p.color === "blue"
-              ? `rgba(255, 255, 255, ${alpha})`
-              : `rgba(230, 212, 190, ${alpha})`;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        ctx.restore();
       }
+
+      const fadeIn = Math.min(1, elapsedSinceRegen / 85);
+      const fadeOut = Math.max(0, 1 - elapsedSinceRegen / 105);
+
+      const drawSnapshot = (snap: BoltSnapshot, alphaMult: number) => {
+        strokeBoltFast(snap.whiteMain, "#ffffff", "#ffffff", isMobile ? 1.2 : 1.45, 0.8 * alphaMult);
+        strokeBoltFast(snap.ivoryMain, "#e6d4be", "#f1e4d4", isMobile ? 1.25 : 1.55, 0.85 * alphaMult);
+        for (const br of snap.branches) {
+          if (br.color === "white") {
+            strokeBoltFast(br.points, "#ffffff", "#ffffff", 0.7, 0.45 * alphaMult);
+          } else {
+            strokeBoltFast(br.points, "#e6d4be", "#f1e4d4", 0.75, 0.55 * alphaMult);
+          }
+        }
+      };
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+
+      if (burstEnvelope > 0.02) {
+        if (prevSnapshot && fadeOut > 0.05) {
+          drawSnapshot(prevSnapshot, fadeOut * 0.45 * burstEnvelope);
+        }
+        if (currentSnapshot) {
+          drawSnapshot(currentSnapshot, (0.55 + fadeIn * 0.45) * burstEnvelope);
+        }
+      }
+
+      const pulse = 0.82 + Math.sin(now * 0.005) * 0.18;
+      const glowRadius = isMobile ? 20 : 30;
+      drawBloom(
+        left.x,
+        left.y,
+        glowRadius,
+        `rgba(255, 255, 255, ${0.42 * pulse})`,
+        `rgba(255, 255, 255, ${0.16 * pulse})`
+      );
+      drawBloom(
+        right.x,
+        right.y,
+        glowRadius,
+        `rgba(241, 228, 212, ${0.46 * pulse})`,
+        `rgba(230, 212, 190, ${0.2 * pulse})`
+      );
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life++;
+        if (p.life >= p.maxLife) {
+          particles.splice(i, 1);
+          continue;
+        }
+        const alpha = Math.sin((p.life / p.maxLife) * Math.PI) * 0.85;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color === "white" ? "#ffffff" : "#e6d4be";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
 
       rafId = requestAnimationFrame(render);
     };
@@ -461,7 +450,7 @@ export default function FingerSparksCanvas({
       cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [isVisible, containerRef, leftHandRef, rightHandRef]);
+  }, [isVisible, containerRef, scrollProgressRef]);
 
   return (
     <canvas

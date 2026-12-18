@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import InteractiveCtaButton from "./InteractiveCtaButton";
 import HandsAsciiCanvas from "./HandsAsciiCanvas";
+import FingerSparksCanvas from "./FingerSparksCanvas";
 
 const NAME_REGEX = /^[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ\s]+$/;
 const EMAIL_REGEX =
@@ -53,8 +54,8 @@ export default function FooterSection() {
       if (!el) return 0;
       const rect = el.getBoundingClientRect();
       const vh = window.innerHeight || 1;
-      const startTop = vh * 0.96;
-      const endTop = vh * 0.28;
+      const startTop = vh * 1.15;
+      const endTop = vh * 0.14;
       const raw = (startTop - rect.top) / Math.max(1, startTop - endTop);
       return Math.max(0, Math.min(1, raw));
     };
@@ -63,9 +64,9 @@ export default function FooterSection() {
       const eased = 1 - Math.pow(1 - progress, 3);
       const inv = 1 - eased;
 
-      const scale = 1 + inv * 0.16;
-      const shiftX = inv * 9;
-      const shiftY = inv * 3;
+      const scale = 1 + inv * 0.32;
+      const shiftX = inv * 16;
+      const shiftY = inv * 4;
 
       if (leftHandRef.current) {
         leftHandRef.current.style.transform = `translate3d(${shiftX}%, ${-shiftY}%, 0) scale(${scale})`;
@@ -74,7 +75,7 @@ export default function FooterSection() {
         rightHandRef.current.style.transform = `translate3d(${-shiftX}%, ${shiftY}%, 0) scale(${scale})`;
       }
       if (copyrightInnerRef.current) {
-        const textProgress = Math.max(0, Math.min(1, (eased - 0.35) / 0.65));
+        const textProgress = Math.max(0, Math.min(1, (eased - 0.45) / 0.55));
         copyrightInnerRef.current.style.opacity = `${textProgress}`;
         copyrightInnerRef.current.style.transform = `scale(${0.92 + textProgress * 0.08})`;
       }
@@ -88,7 +89,7 @@ export default function FooterSection() {
         rafId = null;
         return;
       }
-      currentProgress += diff * 0.14;
+      currentProgress += diff * 0.085;
       applyTransforms(currentProgress);
       rafId = requestAnimationFrame(tick);
     };
@@ -345,7 +346,7 @@ export default function FooterSection() {
         {/* Left Hand: Pure white ASCII Art reaching towards center */}
         <div
           ref={leftHandRef}
-          className="absolute left-0 top-0 bottom-0 w-[27vw] sm:w-[36vw] md:w-[41vw] max-w-[580px] pointer-events-auto z-10 origin-left will-change-transform"
+          className="absolute left-0 top-0 bottom-0 w-[38vw] sm:w-[38vw] md:w-[41vw] max-w-[580px] pointer-events-auto z-10 origin-left will-change-transform"
         >
           <HandsAsciiCanvas
             imageSrc="/hands-left-tight.png"
@@ -355,6 +356,13 @@ export default function FooterSection() {
             className="w-full h-full"
           />
         </div>
+
+        {/* Electric arcs & micro-sparks bridging the two index fingers */}
+        <FingerSparksCanvas
+          containerRef={handsContainerRef}
+          leftHandRef={leftHandRef}
+          rightHandRef={rightHandRef}
+        />
 
         {/* Center Copyright Notice: Pure text centered between fingertips */}
         <div className="absolute left-1/2 top-[62%] sm:top-[64%] z-20 -translate-x-1/2 -translate-y-1/2 pointer-events-none px-4 py-2 w-[min(88vw,340px)] sm:w-auto">
@@ -371,7 +379,7 @@ export default function FooterSection() {
         {/* Right Hand: Warm ivory ASCII Art reaching towards center */}
         <div
           ref={rightHandRef}
-          className="absolute right-0 top-0 bottom-0 w-[27vw] sm:w-[36vw] md:w-[41vw] max-w-[580px] pointer-events-auto z-10 origin-right will-change-transform"
+          className="absolute right-0 top-0 bottom-0 w-[38vw] sm:w-[38vw] md:w-[41vw] max-w-[580px] pointer-events-auto z-10 origin-right will-change-transform"
         >
           <HandsAsciiCanvas
             imageSrc="/hands-right-tight.png"

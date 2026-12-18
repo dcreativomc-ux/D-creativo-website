@@ -114,7 +114,7 @@ export default function HandsAsciiCanvas({
         destY = extraH * 0.68; // Right hand sits lower so its ascending finger aligns
       }
 
-      const effectiveCellSize = cellSize;
+      const effectiveCellSize = targetWidth < 260 ? Math.max(5, cellSize * 0.68) : cellSize;
       const cols = Math.floor(drawWidth / effectiveCellSize);
       const rows = Math.floor(drawHeight / effectiveCellSize);
 

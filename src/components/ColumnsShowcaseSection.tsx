@@ -167,26 +167,26 @@ export default function ColumnsShowcaseSection() {
           return (
             <div
               key={project.id}
-              className={`group relative flex min-h-[420px] flex-col justify-between overflow-hidden select-none transition-all duration-700 ease-out sm:min-h-[500px] lg:h-full lg:min-h-[540px] ${isDimmed ? "opacity-45 scale-[0.99]" : "opacity-100 scale-100"
+              className={`group relative flex min-h-[420px] flex-col justify-between overflow-hidden bg-[#141314] select-none transition-opacity duration-500 ease-out sm:min-h-[500px] lg:h-full lg:min-h-[540px] ${isDimmed ? "opacity-45" : "opacity-100"
                 }`}
               onMouseEnter={() => setHoveredIndex(idx)}
               onMouseLeave={() => setHoveredIndex(null)}
             >
               {/* Background Image with Zoom */}
-              <div className="absolute inset-0 overflow-hidden">
+              <div className="absolute -inset-px overflow-hidden">
                 <Image
                   src={project.image}
                   alt={project.title}
                   fill
                   sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 20vw"
-                  className="object-cover object-center transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-106"
+                  className="object-cover object-center transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.06]"
                   loading={idx < 3 ? "eager" : undefined}
                 />
               </div>
 
               {/* Dark Gradient Overlay - ONLY visible on hover */}
               <div
-                className={`absolute inset-0 bg-gradient-to-t from-black/95 via-black/50 to-black/20 pointer-events-none transition-opacity duration-400 ease-out max-lg:opacity-100 ${isHovered ? "opacity-100" : "opacity-0"
+                className={`absolute inset-0 bg-[#141314]/45 bg-gradient-to-t from-[#141314] via-[#141314]/65 to-transparent pointer-events-none transition-opacity duration-400 ease-out max-lg:opacity-100 ${isHovered ? "opacity-100" : "opacity-0"
                   }`}
               />
 

@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { ArrowLeft } from "lucide-react";
 import type { ServiceItem } from "@/data/services";
 import InteractiveCtaButton from "@/components/InteractiveCtaButton";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface ServiceEditorialHeroProps {
   service: ServiceItem;
@@ -28,6 +29,17 @@ export default function ServiceEditorialHero({
   const titleRef = useRef<HTMLDivElement | null>(null);
   const progressRef = useRef<HTMLDivElement | null>(null);
   const scrollHintRef = useRef<HTMLDivElement | null>(null);
+  const { lang } = useLanguage();
+  const [isTitleSolid, setIsTitleSolid] = useState(false);
+  const [sweepKey, setSweepKey] = useState(1);
+
+  // Subtle ambient sweep every 6s so it stays noticeable without breaking on hover
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setSweepKey((k) => k + 1);
+    }, 6000);
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     let rafId = 0;
@@ -45,10 +57,10 @@ export default function ServiceEditorialHero({
         bgRef.current.style.transform = `translate3d(0, ${ty.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
       }
 
-      // Giant title rises smoothly from behind the bottom edge as you scroll
+      // Giant title rises gently from inside the safe bottom area (big & crisp on mobile from load)
       if (titleRef.current) {
-        const rise = (1 - Math.min(1, progress * 1.45)) * 42;
-        const opacity = Math.min(0.92, 0.25 + progress * 0.85);
+        const rise = (1 - Math.min(1, progress * 1.45)) * 18;
+        const opacity = Math.min(1, 0.72 + progress * 0.35);
         titleRef.current.style.transform = `translate3d(0, ${rise.toFixed(1)}px, 0)`;
         titleRef.current.style.opacity = opacity.toFixed(3);
       }
@@ -59,6 +71,8 @@ export default function ServiceEditorialHero({
       if (scrollHintRef.current) {
         scrollHintRef.current.style.opacity = String(Math.max(0, 1 - progress * 3.5));
       }
+
+      setIsTitleSolid(progress >= 0.45);
     };
 
     const onScroll = () => {
@@ -116,7 +130,7 @@ export default function ServiceEditorialHero({
               className="group inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.16em] uppercase text-white/85 hover:text-white transition-colors cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-300 group-hover:-translate-x-1" />
-              <span>Volver a servicios</span>
+              <span>{lang === "es" ? "Volver a servicios" : "Back to services"}</span>
             </button>
           </div>
 
@@ -129,7 +143,14 @@ export default function ServiceEditorialHero({
               paddingRight: "clamp(16px, 2.5vw, 40px)",
             }}
           >
-            <h1 className="font-sans font-bold uppercase text-white tracking-[-0.04em] leading-[0.84] text-[clamp(3.2rem,11.5vw,11rem)] select-none pb-2 sm:pb-4">
+            <h1
+              key={`sweep-${sweepKey}-${isTitleSolid}`}
+              className={`font-sans font-bold uppercase text-white tracking-[-0.04em] leading-[0.88] sm:leading-[0.84] text-[clamp(2.8rem,12.5vw,11rem)] select-none pb-10 sm:pb-4 ${
+                isTitleSolid
+                  ? "card-title-shimmer-dark-sweep"
+                  : "hero-title-shimmer-white"
+              }`}
+            >
               {service.title}
             </h1>
           </div>
@@ -169,17 +190,20 @@ export default function ServiceEditorialHero({
             </h2>
 
             <div className="mt-7">
-              <InteractiveCtaButton text="COTIZAR SERVICIO" onClick={onQuote} />
+              <InteractiveCtaButton
+                text={lang === "es" ? "COTIZAR SERVICIO" : "GET A QUOTE"}
+                onClick={onQuote}
+              />
             </div>
 
             <div className="mt-10 border-t border-black/15 divide-y divide-black/15 font-mono text-xs tracking-[0.12em] uppercase">
               <div className="py-3.5 flex items-center justify-between gap-4">
-                <span className="text-[#666566]">Agencia</span>
+                <span className="text-[#666566]">{lang === "es" ? "Agencia" : "Agency"}</span>
                 <span className="text-[#141314] font-semibold">D-CREATIVO</span>
               </div>
               {service.tags.map((tag) => (
                 <div key={tag} className="py-3.5 flex items-center justify-between gap-4">
-                  <span className="text-[#666566]">Especialidad</span>
+                  <span className="text-[#666566]">{lang === "es" ? "Especialidad" : "Specialty"}</span>
                   <span className="text-[#141314] text-right">{tag}</span>
                 </div>
               ))}

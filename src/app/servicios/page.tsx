@@ -8,7 +8,9 @@ import FooterSection from "@/components/FooterSection";
 import InteractiveCtaButton from "@/components/InteractiveCtaButton";
 import GlitchText from "@/components/GlitchText";
 import { usePreloader } from "@/context/PreloaderContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { SERVICES } from "@/data/services";
+import { getLocalizedService } from "@/data/services-i18n";
 
 export default function ServiciosPage() {
   // trackIndex: 1..SERVICES.length are real slides; 0 is clone of last, SERVICES.length + 1 is clone of first
@@ -22,8 +24,11 @@ export default function ServiciosPage() {
   const [jumpKey, setJumpKey] = useState(0);
   const [sparkKey, setSparkKey] = useState(0);
   const prevActiveIdxRef = React.useRef(0);
+  const serviceTabsRef = React.useRef<HTMLElement | null>(null);
   const router = useRouter();
   const { triggerPageTransition, replayPreloader } = usePreloader();
+  const { lang } = useLanguage();
+  const localizedServices = SERVICES.map((s) => getLocalizedService(s, lang));
 
   const activeIndex =
     (trackIndex - 1 + SERVICES.length) % SERVICES.length;
@@ -48,13 +53,16 @@ export default function ServiciosPage() {
   }, [activeIndex]);
 
   const extendedServices = [
-    SERVICES[SERVICES.length - 1],
-    ...SERVICES,
-    SERVICES[0],
+    localizedServices[localizedServices.length - 1],
+    ...localizedServices,
+    localizedServices[0],
   ];
 
   useEffect(() => {
     const id = requestAnimationFrame(() => setMounted(true));
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setIsDeliverablesOpen(false);
+    }
     return () => cancelAnimationFrame(id);
   }, []);
 
@@ -105,7 +113,7 @@ export default function ServiciosPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [viewMode, prevSlide, nextSlide]);
 
-  const activeService = SERVICES[activeIndex];
+  const activeService = localizedServices[activeIndex];
 
   return (
     <div className="min-h-screen w-full bg-[#f4f3ef] text-[#141314]">
@@ -149,7 +157,7 @@ export default function ServiciosPage() {
                 transitionDelay: "180ms",
               }}
             >
-              SERVICIOS
+              {lang === "es" ? "SERVICIOS" : "SERVICES"}
             </span>
           </h1>
 
@@ -183,16 +191,18 @@ export default function ServiciosPage() {
                 transitionDelay: "400ms",
               }}
             >
-              Estrategia, branding, contenido audiovisual y desarrollo web diseñados para que tu marca
-              destaque y venda más.
+              {lang === "es"
+                ? "Estrategia, branding, contenido audiovisual y desarrollo web diseñados para que tu marca destaque y venda más."
+                : "Strategy, branding, audiovisual content, and web development built to help your brand stand out and convert."}
             </p>
           </div>
         </div>
       </section>
 
-      {/* Quick Service Index List (all 5 services at a glance) */}
+      {/* Quick Service Index List (desktop only — keeps mobile super minimalist like the reference) */}
       <section
-        className="pb-5"
+        ref={serviceTabsRef}
+        className="hidden lg:block pb-5 scroll-mt-[90px]"
         style={{
           paddingLeft: "clamp(20px, 3vw, 48px)",
           paddingRight: "clamp(20px, 3vw, 48px)",
@@ -249,7 +259,7 @@ export default function ServiciosPage() {
             )}
           </div>
 
-          {SERVICES.map((srv, idx) => {
+          {localizedServices.map((srv, idx) => {
             const isActive = idx === activeIndex;
             return (
               <button
@@ -258,6 +268,10 @@ export default function ServiciosPage() {
                 onClick={() => {
                   goToService(idx);
                   if (viewMode !== "carousel") setViewMode("carousel");
+                  serviceTabsRef.current?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start",
+                  });
                 }}
                 className={`group flex items-start justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-300 cursor-pointer ${
                   isActive
@@ -356,7 +370,7 @@ export default function ServiciosPage() {
             }`}
             aria-hidden={viewMode !== "carousel"}
           >
-            {SERVICES.map((srv, idx) => {
+            {localizedServices.map((srv, idx) => {
               const isActive = idx === activeIndex;
               return (
                 <button
@@ -400,7 +414,7 @@ export default function ServiciosPage() {
               type="button"
               onClick={() => setViewMode("carousel")}
               aria-label="Vista carrusel"
-              className={`flex h-10 w-10 items-center justify-center border transition-colors cursor-pointer ${
+              className={`hidden md:flex h-10 w-10 items-center justify-center border transition-colors cursor-pointer ${
                 viewMode === "carousel"
                   ? "bg-[#141314] text-[#e6d4be] border-[#141314]"
                   : "bg-white text-[#141314] border-black/15 hover:border-[#141314]"
@@ -412,7 +426,7 @@ export default function ServiciosPage() {
               type="button"
               onClick={() => setViewMode("grid2")}
               aria-label="Vista cuadrícula 2 columnas"
-              className={`flex h-10 w-10 items-center justify-center border transition-colors cursor-pointer ${
+              className={`hidden md:flex h-10 w-10 items-center justify-center border transition-colors cursor-pointer ${
                 viewMode === "grid2"
                   ? "bg-[#141314] text-[#e6d4be] border-[#141314]"
                   : "bg-white text-[#141314] border-black/15 hover:border-[#141314]"
@@ -424,7 +438,7 @@ export default function ServiciosPage() {
               type="button"
               onClick={() => setViewMode("grid3")}
               aria-label="Vista cuadrícula 3 columnas"
-              className={`flex h-10 w-10 items-center justify-center border transition-colors cursor-pointer ${
+              className={`hidden md:flex h-10 w-10 items-center justify-center border transition-colors cursor-pointer ${
                 viewMode === "grid3"
                   ? "bg-[#141314] text-[#e6d4be] border-[#141314]"
                   : "bg-white text-[#141314] border-black/15 hover:border-[#141314]"
@@ -512,7 +526,7 @@ export default function ServiciosPage() {
                           });
                         }
                       }}
-                      className="relative h-[300px] sm:h-[400px] lg:h-auto lg:min-h-[580px] w-full overflow-hidden bg-[#141314] group cursor-pointer"
+                      className="relative h-[220px] sm:h-[360px] lg:h-auto lg:min-h-[580px] w-full overflow-hidden bg-[#141314] group cursor-pointer"
                     >
                       <Image
                         src={srv.image}
@@ -534,18 +548,42 @@ export default function ServiciosPage() {
                     </div>
 
                     {/* Right Interactive Details */}
-                    <div className="flex flex-col justify-between p-7 sm:p-10 lg:p-11 bg-white lg:h-full">
+                    <div className="flex flex-col justify-between p-5 sm:p-10 lg:p-11 bg-white lg:h-full">
                       <div>
-                        <p className="font-sans text-base sm:text-lg text-[#3a393a] leading-relaxed mb-6">
+                        {/* Mobile card-level Prev/Next controls (outside the photo so they clearly switch the whole card) */}
+                        <div className="flex lg:hidden items-center justify-between gap-3 pb-3.5 mb-4 border-b border-black/10">
+                          <span className="font-mono text-[11px] tracking-[0.16em] text-[#666566] uppercase">
+                            {srv.number} / 0{SERVICES.length}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              aria-label="Servicio anterior"
+                              onClick={prevSlide}
+                              className="grid h-9 w-9 place-items-center border border-black/15 bg-[#f4f3ef] text-[#141314] active:scale-95 transition-transform cursor-pointer"
+                            >
+                              <ChevronLeft className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Siguiente servicio"
+                              onClick={nextSlide}
+                              className="grid h-9 w-9 place-items-center border border-black/15 bg-[#f4f3ef] text-[#141314] active:scale-95 transition-transform cursor-pointer"
+                            >
+                              <ChevronRight className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                        <p className="font-sans text-sm sm:text-lg text-[#3a393a] leading-relaxed mb-4 sm:mb-6">
                           {srv.summary}
                         </p>
 
-                        {/* Sharp 90-degree uppercase rectangular tags (no pills) */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-6">
+                        {/* Sharp 90-degree uppercase rectangular tags (2-col compact on mobile) */}
+                        <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5 mb-5 sm:mb-6">
                           {srv.tags.map((tag) => (
                             <div
                               key={tag}
-                              className="border border-black/15 bg-[#f4f3ef] px-3.5 py-2.5 font-mono text-xs tracking-[0.12em] text-[#141314] uppercase"
+                              className="border border-black/15 bg-[#f4f3ef] px-2.5 py-2 sm:px-3.5 sm:py-2.5 font-mono text-[10px] sm:text-xs tracking-[0.08em] sm:tracking-[0.12em] text-[#141314] uppercase leading-tight"
                             >
                               + {tag}
                             </div>
@@ -558,9 +596,13 @@ export default function ServiciosPage() {
                           onClick={() => setIsDeliverablesOpen((prev) => !prev)}
                           className="font-mono text-xs tracking-[0.16em] uppercase text-[#141314] border-b border-[#141314] pb-1 hover:text-[#665a48] hover:border-[#665a48] transition-colors cursor-pointer"
                         >
-                          {isDeliverablesOpen
-                            ? "ENTREGABLES −"
-                            : "VER ENTREGABLES +"}
+                            {isDeliverablesOpen
+                              ? lang === "es"
+                                ? "ENTREGABLES −"
+                                : "DELIVERABLES −"
+                              : lang === "es"
+                                ? "VER ENTREGABLES +"
+                                : "VIEW DELIVERABLES +"}
                         </button>
 
                         <div
@@ -597,7 +639,7 @@ export default function ServiciosPage() {
                       <div className="mt-8 pt-6 border-t border-black/10 flex flex-wrap items-center justify-between gap-4">
                         <div className="flex flex-wrap items-center gap-4">
                           <InteractiveCtaButton
-                            text="COTIZAR SERVICIO"
+                            text={lang === "es" ? "COTIZAR SERVICIO" : "GET A QUOTE"}
                             onClick={() =>
                               triggerPageTransition(() => {
                                 replayPreloader();
@@ -614,16 +656,16 @@ export default function ServiciosPage() {
                             }
                             className="font-mono text-xs tracking-[0.16em] uppercase text-[#141314] border-b border-[#141314] pb-1 hover:text-[#665a48] hover:border-[#665a48] transition-colors cursor-pointer"
                           >
-                            VER DETALLE →
+                            {lang === "es" ? "VER DETALLE →" : "VIEW DETAILS →"}
                           </button>
                         </div>
-                        <div className="flex items-center gap-2 font-mono text-xs text-[#666566]">
+                        <div className="hidden lg:flex items-center gap-2 font-mono text-xs text-[#666566]">
                           <button
                             type="button"
                             onClick={prevSlide}
                             className="hover:text-[#141314] cursor-pointer px-2 py-1"
                           >
-                            ← ANTERIOR
+                            {lang === "es" ? "← ANTERIOR" : "← PREV"}
                           </button>
                           <span>/</span>
                           <button
@@ -631,7 +673,7 @@ export default function ServiciosPage() {
                             onClick={nextSlide}
                             className="hover:text-[#141314] cursor-pointer px-2 py-1"
                           >
-                            SIGUIENTE →
+                            {lang === "es" ? "SIGUIENTE →" : "NEXT →"}
                           </button>
                         </div>
                       </div>
@@ -708,9 +750,9 @@ export default function ServiciosPage() {
                   </div>
                 </div>
                 <div className="px-6 sm:px-7 py-4 border-t border-black/10 flex items-center justify-between font-mono text-xs tracking-[0.14em] text-[#141314] uppercase">
-                  <span>{srv.deliverables.length} ENTREGABLES</span>
+                  <span>{srv.deliverables.length} {lang === "es" ? "ENTREGABLES" : "DELIVERABLES"}</span>
                   <span className="transition-transform duration-300 group-hover:translate-x-1">
-                    EXPLORAR →
+                    {lang === "es" ? "EXPLORAR →" : "EXPLORE →"}
                   </span>
                 </div>
               </div>

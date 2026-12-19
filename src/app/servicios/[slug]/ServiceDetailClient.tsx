@@ -1,13 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import FooterSection from "@/components/FooterSection";
 import ServiceEditorialHero from "@/components/ServiceEditorialHero";
-import ProjectShowcaseModal from "@/components/ProjectShowcaseModal";
-import { PerspectiveGallery, type GalleryItem } from "@/components/ui/perspective-gallery";
+import { PerspectiveGallery } from "@/components/ui/perspective-gallery";
 import { usePreloader } from "@/context/PreloaderContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { getLocalizedService } from "@/data/services-i18n";
 import type { ServiceItem } from "@/data/services";
 
 interface ServiceDetailClientProps {
@@ -21,7 +22,9 @@ export default function ServiceDetailClient({
 }: ServiceDetailClientProps) {
   const router = useRouter();
   const { triggerPageTransition } = usePreloader();
-  const [selectedProject, setSelectedProject] = useState<GalleryItem | null>(null);
+  const { lang } = useLanguage();
+  const localizedService = getLocalizedService(service, lang);
+  const localizedNext = getLocalizedService(nextService, lang);
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
@@ -37,23 +40,24 @@ export default function ServiceDetailClient({
     <div className="min-h-screen w-full bg-[#f4f3ef] text-[#141314]">
       {/* Clean dark editorial hero (white text, ready for a real 3D model) */}
       <ServiceEditorialHero
-        service={service}
+        service={localizedService}
         onBack={() => navigateWithTransition("/servicios")}
         onQuote={() => navigateWithTransition("/contacto")}
       />
 
-      {/* 3D Perspective Gallery with real project images */}
+      {/* 3D Perspective Gallery with iPad Stage Manager-style inline extension */}
       <PerspectiveGallery
-        title={`Proyectos de ${service.title.toLowerCase()}.`}
-        description="Haz clic en una pieza para centrarla y vuelve a hacer clic para ver el proyecto."
-        items={service.gallery}
-        onSelectItem={(item) => setSelectedProject(item)}
-      />
-
-      {/* Project Showcase Modal (no extra sub-routes needed) */}
-      <ProjectShowcaseModal
-        item={selectedProject}
-        onClose={() => setSelectedProject(null)}
+        title={
+          lang === "es"
+            ? `Proyectos de ${localizedService.title.toLowerCase()}.`
+            : `${localizedService.title.toLowerCase()} projects.`
+        }
+        description={
+          lang === "es"
+            ? "Haz clic en una pieza para centrarla y vuelve a hacer clic para ver el proyecto."
+            : "Click a card to center it and click again to explore the project."
+        }
+        items={localizedService.gallery}
         onQuote={() => navigateWithTransition("/contacto")}
       />
 
@@ -68,13 +72,13 @@ export default function ServiceDetailClient({
         <div className="mx-auto max-w-6xl grid grid-cols-1 lg:grid-cols-[0.9fr_1.1fr] gap-12">
           <div>
             <p className="font-mono text-[11px] tracking-[0.22em] text-[#666566] uppercase mb-3">
-              ALCANCE
+              {lang === "es" ? "ALCANCE" : "SCOPE"}
             </p>
             <h2 className="font-[family-name:var(--font-dm-serif-display)] text-3xl sm:text-5xl font-normal tracking-[-0.02em] text-[#141314] uppercase mb-6">
-              Qué incluye
+              {lang === "es" ? "Qué incluye" : "What's included"}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {service.tags.map((tag) => (
+              {localizedService.tags.map((tag) => (
                 <div
                   key={tag}
                   className="border border-black/15 bg-[#f4f3ef] px-3.5 py-2.5 font-mono text-xs tracking-[0.12em] text-[#141314] uppercase"
@@ -87,10 +91,10 @@ export default function ServiceDetailClient({
 
           <div>
             <p className="font-mono text-[11px] tracking-[0.22em] text-[#666566] uppercase mb-3">
-              ENTREGABLES CLAVE
+              {lang === "es" ? "ENTREGABLES CLAVE" : "KEY DELIVERABLES"}
             </p>
             <ul className="divide-y divide-black/10 border-y border-black/10">
-              {service.deliverables.map((del, idx) => (
+              {localizedService.deliverables.map((del, idx) => (
                 <li
                   key={del}
                   className="flex items-start gap-4 py-4 font-sans text-base sm:text-lg text-[#141314]"
@@ -118,16 +122,16 @@ export default function ServiceDetailClient({
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
             <div>
               <p className="font-mono text-[11px] tracking-[0.22em] text-[#666566] uppercase mb-3">
-                METODOLOGÍA
+                {lang === "es" ? "METODOLOGÍA" : "PROCESS"}
               </p>
               <h2 className="font-[family-name:var(--font-dm-serif-display)] text-3xl sm:text-5xl font-normal tracking-[-0.02em] text-[#141314] uppercase">
-                Cómo trabajamos
+                {lang === "es" ? "Cómo trabajamos" : "How we work"}
               </h2>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-black/10 bg-white divide-y sm:divide-y-0 sm:divide-x divide-black/10">
-            {service.process.map((step) => (
+            {localizedService.process.map((step) => (
               <div key={step.step} className="p-6 sm:p-7 flex flex-col justify-between gap-6">
                 <span className="inline-block w-fit bg-[#141314] text-[#e6d4be] font-mono text-[11px] font-bold tracking-[0.16em] px-2.5 py-1">
                   {step.step}
@@ -162,10 +166,10 @@ export default function ServiceDetailClient({
           >
             <div>
               <span className="block font-mono text-[11px] tracking-[0.2em] uppercase opacity-70 mb-2">
-                SIGUIENTE SERVICIO — {nextService.number}
+                {lang === "es" ? "SIGUIENTE SERVICIO" : "NEXT SERVICE"} — {localizedNext.number}
               </span>
               <span className="block font-[family-name:var(--font-dm-serif-display)] text-2xl sm:text-4xl lg:text-5xl uppercase tracking-[-0.02em]">
-                {nextService.title}
+                {localizedNext.title}
               </span>
             </div>
             <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center border border-current transition-transform duration-300 group-hover:translate-x-1.5">

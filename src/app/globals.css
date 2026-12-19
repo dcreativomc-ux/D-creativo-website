@@ -359,3 +359,144 @@ body {
   animation: landingSparkPop 0.46s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
+
+/* Connected right-side card extension fold/unfold (solid card, zero ghost transparency) */
+@keyframes stageExpand {
+  0% {
+    transform: translate3d(-24px, 0, 0) scale(0.94);
+    clip-path: inset(0 58% 0 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    clip-path: inset(0 0% 0 0);
+  }
+}
+
+@keyframes stageContract {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    clip-path: inset(0 0% 0 0);
+  }
+  100% {
+    transform: translate3d(-32px, 0, 0) scale(0.84);
+    clip-path: inset(0 58% 0 0);
+  }
+}
+
+/* Mobile-only smooth horizontal carousel slide for opened project cards */
+@keyframes mobileFlipOutNext {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-44px, 0, 0);
+  }
+}
+
+@keyframes mobileFlipInNext {
+  0% {
+    opacity: 0;
+    transform: translate3d(44px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes mobileFlipOutPrev {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(44px, 0, 0);
+  }
+}
+
+@keyframes mobileFlipInPrev {
+  0% {
+    opacity: 0;
+    transform: translate3d(-44px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Smooth, even wave sweep across titles (starts/ends completely off-edge so there's zero pop) */
+@keyframes textWaveSweep {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+.card-title-shimmer-dark-sweep {
+  color: #ffffff;
+  background-image: linear-gradient(
+    105deg,
+    #ffffff 0%,
+    #ffffff 44%,
+    #141314 49%,
+    #141314 51%,
+    #ffffff 56%,
+    #ffffff 100%
+  );
+  background-size: 220% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: textWaveSweep 1400ms cubic-bezier(0.37, 0, 0.63, 1) forwards;
+}
+
+.hero-title-shimmer-white {
+  color: rgba(255, 255, 255, 0.55);
+  background-image: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0.35) 0%,
+    rgba(255, 255, 255, 0.35) 42%,
+    #ffffff 47%,
+    #ffffff 53%,
+    rgba(255, 255, 255, 0.35) 58%,
+    rgba(255, 255, 255, 0.35) 100%
+  );
+  background-size: 220% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: textWaveSweep 1400ms cubic-bezier(0.37, 0, 0.63, 1) forwards;
+}
+
+@keyframes imageFadeIn {
+  0% {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Subtle book-page flip reveal for fullscreen lightbox */
+@keyframes bookPageOpen {
+  0% {
+    opacity: 0;
+    transform: perspective(1400px) rotateY(-20deg) scale(0.95);
+    transform-origin: left center;
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) rotateY(0deg) scale(1);
+    transform-origin: left center;
+  }
+}

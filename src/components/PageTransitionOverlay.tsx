@@ -38,7 +38,7 @@ export default function PageTransitionOverlay() {
       }`}
       aria-hidden="true"
     >
-      <div className="grid grid-cols-24 w-full h-full gap-0">
+      <div className="grid grid-cols-12 md:grid-cols-24 w-full h-full gap-0">
         {columns.map((_, i) => {
           const isEven = i % 2 === 0;
           const pairIdx = Math.floor(i / 2);
@@ -56,10 +56,10 @@ export default function PageTransitionOverlay() {
           return (
             <div
               key={i}
-              className="h-full bg-[#e6d4be] border-x border-[#141314]/10 border-y-[3px] border-y-[#141314] transition-transform duration-[480ms]"
+              className={`${i >= 12 ? "hidden md:block " : ""}h-full w-[calc(100%+1px)] md:w-full bg-[#e6d4be] md:border-x md:border-[#141314]/10 border-y-[3px] border-y-[#141314] transition-transform duration-[480ms]`}
               style={{
                 transformOrigin: origin,
-                transform: active ? "scaleY(1)" : "scaleY(0)",
+                transform: active && phase === "close" ? "scaleY(1)" : "scaleY(0)",
                 transitionTimingFunction: "cubic-bezier(0.76, 0, 0.24, 1)",
                 transitionDelay: `${delayMs}ms`,
               }}

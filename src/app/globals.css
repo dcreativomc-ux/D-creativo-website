@@ -255,7 +255,7 @@ body {
 }
 
 .animate-block-reveal {
-  animation: orangeBlockSweep 0.85s cubic-bezier(0.77, 0, 0.175, 1) forwards;
+  animation: orangeBlockSweep 0.38s cubic-bezier(0.77, 0, 0.175, 1) forwards;
   will-change: transform;
 }
 
@@ -307,4 +307,55 @@ body {
   opacity: 0;
   animation: gridCardReveal 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity, clip-path;
+}
+
+/* Arc jump with multi-bounce landing for the single traveling square indicator in /servicios */
+@keyframes squareArcJump {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  30% {
+    transform: translate3d(0, -42px, 0) scale(1.26);
+  }
+  58% {
+    transform: translate3d(0, 0, 0) scale(0.9, 1.08);
+  }
+  74% {
+    transform: translate3d(0, -12px, 0) scale(1.06, 0.96);
+  }
+  88% {
+    transform: translate3d(0, 0, 0) scale(0.96, 1.03);
+  }
+  95% {
+    transform: translate3d(0, -3px, 0) scale(1.01);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-square-arc-jump {
+  animation: squareArcJump 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+/* Tiny ASCII sparks on landing */
+@keyframes landingSparkPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translate3d(calc(var(--sx) * 0.45), calc(var(--sy) * 0.55), 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sx), calc(var(--sy) + 12px), 0) scale(0.5);
+  }
+}
+
+.animate-landing-spark {
+  animation: landingSparkPop 0.46s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
 }

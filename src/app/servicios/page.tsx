@@ -8,139 +8,7 @@ import FooterSection from "@/components/FooterSection";
 import InteractiveCtaButton from "@/components/InteractiveCtaButton";
 import GlitchText from "@/components/GlitchText";
 import { usePreloader } from "@/context/PreloaderContext";
-
-interface ServiceItem {
-  number: string;
-  chapter: string;
-  title: string;
-  image: string;
-  summary: string;
-  tags: string[];
-  deliverables: string[];
-}
-
-const SERVICES: ServiceItem[] = [
-  {
-    number: "01",
-    chapter: "CAPÍTULO IDENTIDAD",
-    title: "BRANDING",
-    image: "/projects/1.webp",
-    summary:
-      "Construimos identidades memorables desde la estrategia hasta el sistema visual, conectando propósito, voz y diferenciación en el mercado.",
-    tags: [
-      "STORYTELLING",
-      "IDENTIDAD VISUAL",
-      "CONSULTORÍA Y ESTRATEGIA",
-      "CREACIÓN DE MARCA",
-    ],
-    deliverables: [
-      "Arquitectura y posicionamiento estratégico",
-      "Manual de identidad visual y sistema tipográfico",
-      "Naming, logotipo y tono de comunicación",
-      "Rebranding integral y guías de aplicación",
-    ],
-  },
-  {
-    number: "02",
-    chapter: "CAPÍTULO VISUAL",
-    title: "DISEÑO GRÁFICO",
-    image: "/projects/2.webp",
-    summary:
-      "Piezas gráficas y editoriales diseñadas con precisión tipográfica y acabados pensados tanto para impresión como para entornos digitales.",
-    tags: [
-      "DISEÑO EDITORIAL",
-      "IDENTIDAD DE MARCA",
-      "MATERIALES DE MARKETING",
-      "DISEÑO DE EMPAQUE",
-    ],
-    deliverables: [
-      "Catálogos corporativos, folletos y dossiers",
-      "Packaging estructural y etiquetas de producto",
-      "Papelería ejecutiva y señalética comercial",
-      "Material promocional para punto de venta",
-    ],
-  },
-  {
-    number: "03",
-    chapter: "CAPÍTULO DIGITAL",
-    title: "SOCIAL MEDIA",
-    image: "/projects/5.webp",
-    summary:
-      "Estrategia, dirección creativa y gestión continua de redes sociales orientada a construir comunidad, autoridad y conversión medible.",
-    tags: [
-      "CREACIÓN DE CONTENIDO",
-      "ESTRATEGIA DIGITAL",
-      "GESTIÓN DE CAMPAÑAS",
-      "PUBLICIDAD DIGITAL",
-    ],
-    deliverables: [
-      "Calendario editorial y dirección de arte mensual",
-      "Pauta segmentada en Meta Ads, TikTok y Google",
-      "Email marketing, automatización y CRM",
-      "Reportes ejecutivos de rendimiento y ROI",
-    ],
-  },
-  {
-    number: "04",
-    chapter: "CAPÍTULO AUDIOVISUAL",
-    title: "FOTO & VIDEO",
-    image: "/projects/3.webp",
-    summary:
-      "Producción audiovisual cinematográfica y fotografía comercial que eleva la percepción de marca en cada punto de contacto.",
-    tags: [
-      "FOTOGRAFÍA COMERCIAL",
-      "FOTOGRAFÍA SOCIAL",
-      "VIDEO PROMOCIONAL",
-      "PRODUCCIÓN CREATIVA",
-    ],
-    deliverables: [
-      "Fotografía de producto, retrato y arquitectura",
-      "Cobertura documental y eventos corporativos",
-      "Reels, cápsulas sociales y comerciales",
-      "Dirección de arte, edición y color grading",
-    ],
-  },
-  {
-    number: "05",
-    chapter: "CAPÍTULO TECNOLÓGICO",
-    title: "DESARROLLO WEB",
-    image: "/projects/4.webp",
-    summary:
-      "Experiencias digitales a medida rápidas, escalables y con diseño de alto impacto que transforman visitantes en clientes.",
-    tags: [
-      "DISEÑO WEB",
-      "OPTIMIZACIÓN WEB",
-      "TIENDA EN LÍNEA",
-      "MANTENIMIENTO WEB",
-    ],
-    deliverables: [
-      "Sitios corporativos y landing pages interactivas",
-      "Comercio electrónico con pasarelas de pago",
-      "Optimización Core Web Vitals y SEO técnico",
-      "Chatbots, integraciones y soporte continuo",
-    ],
-  },
-  {
-    number: "06",
-    chapter: "CAPÍTULO LEGAL",
-    title: "MARCA LEGAL",
-    image: "/projects/project-1.jpg",
-    summary:
-      "Acompañamiento integral para proteger tus activos intangibles, registros ante el IMPI y contratos de uso comercial.",
-    tags: [
-      "REGISTRO DE MARCA",
-      "DISPONIBILIDAD",
-      "CLASIFICACIÓN DE NIZA",
-      "CONTRATOS Y LICENCIAS",
-    ],
-    deliverables: [
-      "Estudio de viabilidad y antecedentes fonéticos",
-      "Gestión completa de registro y avisos comerciales",
-      "Vigilancia, renovaciones y defensa de marca",
-      "Protección de dominios digitales y cesiones",
-    ],
-  },
-];
+import { SERVICES } from "@/data/services";
 
 export default function ServiciosPage() {
   // trackIndex: 1..SERVICES.length are real slides; 0 is clone of last, SERVICES.length + 1 is clone of first
@@ -150,11 +18,34 @@ export default function ServiciosPage() {
   const [viewMode, setViewMode] = useState<"carousel" | "grid2" | "grid3">("carousel");
   const [hoveredGridIdx, setHoveredGridIdx] = useState<number | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [indexDotSpin, setIndexDotSpin] = useState(0);
+  const [jumpKey, setJumpKey] = useState(0);
+  const [sparkKey, setSparkKey] = useState(0);
+  const prevActiveIdxRef = React.useRef(0);
   const router = useRouter();
   const { triggerPageTransition, replayPreloader } = usePreloader();
 
   const activeIndex =
     (trackIndex - 1 + SERVICES.length) % SERVICES.length;
+
+  useEffect(() => {
+    const prev = prevActiveIdxRef.current;
+    if (activeIndex !== prev) {
+      let delta = activeIndex - prev;
+      // Handle infinite wrap cleanly (4 -> 0 moves forward, 0 -> 4 moves backward)
+      if (delta === -(SERVICES.length - 1)) delta = 1;
+      else if (delta === SERVICES.length - 1) delta = -1;
+      setIndexDotSpin((s) => s + delta * 360);
+      setJumpKey((k) => k + 1);
+      prevActiveIdxRef.current = activeIndex;
+
+      // Trigger subtle ASCII sparks right as the square lands (~58% of 720ms)
+      const sparkTimer = setTimeout(() => {
+        setSparkKey((k) => k + 1);
+      }, 410);
+      return () => clearTimeout(sparkTimer);
+    }
+  }, [activeIndex]);
 
   const extendedServices = [
     SERVICES[SERVICES.length - 1],
@@ -296,6 +187,140 @@ export default function ServiciosPage() {
               destaque y venda más.
             </p>
           </div>
+        </div>
+      </section>
+
+      {/* Quick Service Index List (all 5 services at a glance) */}
+      <section
+        className="pb-5"
+        style={{
+          paddingLeft: "clamp(20px, 3vw, 48px)",
+          paddingRight: "clamp(20px, 3vw, 48px)",
+        }}
+      >
+        <div
+          className={`relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 border border-black/10 bg-white divide-y sm:divide-y-0 sm:divide-x divide-black/10 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"
+          }`}
+        >
+          {/* Single traveling active square that jumps out of the box in an arc and lands on the next */}
+          <div
+            aria-hidden="true"
+            className="hidden lg:block pointer-events-none absolute top-0 left-0 h-full w-1/5 z-20 transition-transform duration-600 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{
+              transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
+            }}
+          >
+            <span
+              key={jumpKey}
+              className={`absolute top-4 right-4 block ${jumpKey > 0 ? "animate-square-arc-jump" : ""}`}
+            >
+              <span
+                className="block h-3 w-3 bg-[#e6d4be] transition-transform duration-600 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{
+                  transform: `rotate(${indexDotSpin}deg)`,
+                }}
+              />
+            </span>
+            {sparkKey > 0 && (
+              <span key={`sparks-${sparkKey}`} className="pointer-events-none absolute top-4 right-4 h-3 w-3">
+                {[
+                  { char: "*", x: -16, y: -14 },
+                  { char: "·", x: 14, y: -18 },
+                  { char: "+", x: -22, y: -4 },
+                  { char: "°", x: 20, y: -6 },
+                  { char: "░", x: -6, y: -22 },
+                  { char: "·", x: 8, y: -10 },
+                ].map((sp, i) => (
+                  <span
+                    key={i}
+                    className="absolute left-1/2 top-1/2 font-mono text-[10px] leading-none text-[#e6d4be] animate-landing-spark"
+                    style={
+                      {
+                        "--sx": `${sp.x}px`,
+                        "--sy": `${sp.y}px`,
+                      } as React.CSSProperties
+                    }
+                  >
+                    {sp.char}
+                  </span>
+                ))}
+              </span>
+            )}
+          </div>
+
+          {SERVICES.map((srv, idx) => {
+            const isActive = idx === activeIndex;
+            return (
+              <button
+                key={srv.number}
+                type="button"
+                onClick={() => {
+                  goToService(idx);
+                  if (viewMode !== "carousel") setViewMode("carousel");
+                }}
+                className={`group flex items-start justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-300 cursor-pointer ${
+                  isActive
+                    ? "bg-[#141314] text-[#e6d4be]"
+                    : "bg-white text-[#141314] hover:bg-[#f4f3ef]"
+                }`}
+              >
+                <div className="min-w-0 pr-5">
+                  <span
+                    className={`block font-mono text-[10px] tracking-[0.16em] uppercase mb-1 ${
+                      isActive ? "text-[#e6d4be]/75" : "text-[#666566]"
+                    }`}
+                  >
+                    {srv.number}
+                  </span>
+                  <span className="block font-sans text-xs sm:text-[13px] font-bold tracking-[0.04em] uppercase leading-snug">
+                    {srv.title}
+                  </span>
+                </div>
+                {isActive && (
+                  <span
+                    key={`m-dot-${jumpKey}`}
+                    className={`lg:hidden relative mt-1 inline-block h-2.5 w-2.5 shrink-0 ${
+                      jumpKey > 0 ? "animate-square-arc-jump" : ""
+                    }`}
+                  >
+                    <span
+                      className="block h-full w-full bg-[#e6d4be] transition-transform duration-600 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      style={{
+                        transform: `rotate(${indexDotSpin}deg)`,
+                      }}
+                    />
+                    {sparkKey > 0 && (
+                      <span
+                        key={`m-sparks-${sparkKey}`}
+                        className="pointer-events-none absolute inset-0"
+                      >
+                        {[
+                          { char: "*", x: -12, y: -12 },
+                          { char: "·", x: 12, y: -14 },
+                          { char: "+", x: -16, y: -2 },
+                          { char: "°", x: 14, y: -4 },
+                        ].map((sp, i) => (
+                          <span
+                            key={i}
+                            className="absolute left-1/2 top-1/2 font-mono text-[9px] leading-none text-[#e6d4be] animate-landing-spark"
+                            style={
+                              {
+                                "--sx": `${sp.x}px`,
+                                "--sy": `${sp.y}px`,
+                              } as React.CSSProperties
+                            }
+                          >
+                            {sp.char}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -464,14 +489,31 @@ export default function ServiciosPage() {
                   }}
                 >
                   <div
-                    className={`grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] lg:h-[580px] border border-black/10 bg-white shadow-[0_20px_50px_rgba(0,0,0,0.06)] overflow-hidden transition-[opacity,transform] duration-[950ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    className={`grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] lg:min-h-[580px] border border-black/10 bg-white shadow-[0_20px_50px_rgba(0,0,0,0.06)] overflow-hidden transition-[opacity,transform] duration-[950ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                       isCurrentSlide
                         ? "opacity-100 scale-100"
                         : "opacity-55 scale-[0.985]"
                     }`}
                   >
-                    {/* Left Visual Showcase */}
-                    <div className="relative h-[300px] sm:h-[400px] lg:h-full w-full overflow-hidden bg-[#141314] group">
+                    {/* Left Visual Showcase (click image or title to open service detail) */}
+                    <div
+                      role="link"
+                      tabIndex={0}
+                      onClick={() =>
+                        triggerPageTransition(() => {
+                          router.push(`/servicios/${srv.slug}`);
+                        })
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          triggerPageTransition(() => {
+                            router.push(`/servicios/${srv.slug}`);
+                          });
+                        }
+                      }}
+                      className="relative h-[300px] sm:h-[400px] lg:h-auto lg:min-h-[580px] w-full overflow-hidden bg-[#141314] group cursor-pointer"
+                    >
                       <Image
                         src={srv.image}
                         alt={srv.title}
@@ -553,15 +595,28 @@ export default function ServiciosPage() {
                       </div>
 
                       <div className="mt-8 pt-6 border-t border-black/10 flex flex-wrap items-center justify-between gap-4">
-                        <InteractiveCtaButton
-                          text="COTIZAR SERVICIO"
-                          onClick={() =>
-                            triggerPageTransition(() => {
-                              replayPreloader();
-                              router.push("/contacto");
-                            })
-                          }
-                        />
+                        <div className="flex flex-wrap items-center gap-4">
+                          <InteractiveCtaButton
+                            text="COTIZAR SERVICIO"
+                            onClick={() =>
+                              triggerPageTransition(() => {
+                                replayPreloader();
+                                router.push("/contacto");
+                              })
+                            }
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              triggerPageTransition(() => {
+                                router.push(`/servicios/${srv.slug}`);
+                              })
+                            }
+                            className="font-mono text-xs tracking-[0.16em] uppercase text-[#141314] border-b border-[#141314] pb-1 hover:text-[#665a48] hover:border-[#665a48] transition-colors cursor-pointer"
+                          >
+                            VER DETALLE →
+                          </button>
+                        </div>
                         <div className="flex items-center gap-2 font-mono text-xs text-[#666566]">
                           <button
                             type="button"
@@ -605,8 +660,9 @@ export default function ServiciosPage() {
               <div
                 key={srv.number}
                 onClick={() => {
-                  goToService(idx);
-                  setViewMode("carousel");
+                  triggerPageTransition(() => {
+                    router.push(`/servicios/${srv.slug}`);
+                  });
                 }}
                 onMouseEnter={() => setHoveredGridIdx(idx)}
                 onMouseLeave={() => setHoveredGridIdx(null)}
@@ -626,9 +682,6 @@ export default function ServiciosPage() {
                     />
                     <span className="absolute top-4 left-4 bg-[#141314]/90 text-[#e6d4be] font-mono text-xs font-bold px-2.5 py-1 transition-transform duration-300 group-hover:translate-x-1">
                       {srv.number}
-                    </span>
-                    <span className="absolute top-4 right-4 bg-white/90 text-[#141314] font-mono text-[10px] tracking-[0.14em] font-semibold px-2.5 py-1 uppercase">
-                      {srv.chapter}
                     </span>
                   </div>
                   <div className="p-6 sm:p-7 space-y-4">

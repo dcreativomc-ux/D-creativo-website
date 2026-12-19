@@ -35,7 +35,7 @@ export default function HeroSection() {
     >
       {/* Right Column Canvas — Rodin's Thinker with glowing bulb */}
       <div
-        className="absolute top-0 bottom-0 z-0 flex w-full items-center justify-end overflow-hidden pointer-events-none opacity-20 sm:opacity-30 md:opacity-100 md:z-20 md:w-[55vw] md:pointer-events-auto lg:w-[53vw] transition-opacity duration-700"
+        className="absolute top-0 bottom-0 z-0 flex w-full items-end justify-end overflow-hidden pointer-events-none opacity-20 sm:opacity-30 md:opacity-100 md:z-20 md:w-[58vw] md:translate-y-6 md:pointer-events-auto lg:w-[55vw] lg:translate-y-8 transition-opacity duration-700"
         style={{ right: "clamp(0px, 1.2vw, 22px)" }}
       >
         <AsciiCanvas
@@ -68,11 +68,11 @@ export default function HeroSection() {
                   />
                 )}
                 <span
-                  className="inline-block transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                  className="inline-block transition-all duration-400 ease-[cubic-bezier(0.16,1,0.3,1)]"
                   style={{
                     opacity: hasRevealed ? 1 : 0,
-                    transform: hasRevealed ? "translateY(0px)" : "translateY(14px)",
-                    transitionDelay: "180ms",
+                    transform: hasRevealed ? "translateY(0px)" : "translateY(10px)",
+                    transitionDelay: "60ms",
                   }}
                 >
                   LLEVAMOS <span className="italic">TU MARCA</span>
@@ -88,16 +88,16 @@ export default function HeroSection() {
                       borderLeft: "6px solid #ffffff",
                       width: "100%",
                       transform: "scaleX(0)",
-                      animationDelay: "340ms",
+                      animationDelay: "140ms",
                     }}
                   />
                 )}
                 <span
-                  className="inline-block transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                  className="inline-block transition-all duration-400 ease-[cubic-bezier(0.16,1,0.3,1)]"
                   style={{
                     opacity: hasRevealed ? 1 : 0,
-                    transform: hasRevealed ? "translateY(0px)" : "translateY(14px)",
-                    transitionDelay: "520ms",
+                    transform: hasRevealed ? "translateY(0px)" : "translateY(10px)",
+                    transitionDelay: "200ms",
                   }}
                 >
                   A OTRO NIVEL

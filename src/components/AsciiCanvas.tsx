@@ -111,6 +111,7 @@ export default function AsciiCanvas({
     let cachedPoints: AsciiPoint[] = [];
     let lastWidth = 0;
     let lastHeight = 0;
+    let activeCellSize = cellSize;
     let maxCols = 0;
     let maxRows = 0;
 
@@ -169,7 +170,11 @@ export default function AsciiCanvas({
       const destX = Math.max(0, (targetWidth - drawWidth) * 0.35);
       const destY = verticalPadding + (availableHeight - drawHeight) * 0.5;
 
-      const effectiveCellSize = cellSize;
+      // Maintain consistent glyph resolution on narrow/portrait viewports (iPad vertical & phone)
+      // so the bulb and filament preserve the exact same shape as on landscape/desktop.
+      const minCols = 86;
+      const effectiveCellSize = Math.min(cellSize, Math.max(3.0, drawWidth / minCols));
+      activeCellSize = effectiveCellSize;
       const cols = Math.floor(drawWidth / effectiveCellSize);
       const rows = Math.floor(drawHeight / effectiveCellSize);
 
@@ -217,7 +222,8 @@ export default function AsciiCanvas({
 
           if (!isWord) {
             if (alpha < 20) continue;
-            if (brightness < 0.028) continue; // Pure black background cutoff
+            // Lower cutoff inside the bulb so thin outer edges never get clipped on smaller screens
+            if (brightness < (isBulb ? 0.012 : 0.028)) continue;
           } else {
             brightness = Math.max(0.2, brightness);
           }
@@ -424,7 +430,7 @@ export default function AsciiCanvas({
 
         if (cachedPoints.length > 0) {
           ctx.clearRect(0, 0, targetWidth, targetHeight);
-          ctx.font = `600 ${cellSize}px var(--font-geist-mono), monospace`;
+          ctx.font = `600 ${activeCellSize}px var(--font-geist-mono), monospace`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
 

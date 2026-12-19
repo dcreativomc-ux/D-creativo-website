@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import InteractiveCtaButton from "./InteractiveCtaButton";
+import { usePreloader } from "@/context/PreloaderContext";
 
 interface ProjectItem {
   id: string;
@@ -97,8 +99,11 @@ const PROJECTS: ProjectItem[] = [
 
 export default function ColumnsShowcaseSection() {
   const sectionRef = useRef<HTMLElement | null>(null);
+  const lastPointerTypeRef = useRef<string>("mouse");
   const [isRevealed, setIsRevealed] = useState(false);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const router = useRouter();
+  const { triggerPageTransition } = usePreloader();
 
   // Stepped staircase reveal on scroll
   useEffect(() => {
@@ -155,8 +160,11 @@ export default function ColumnsShowcaseSection() {
         </div> */}
       </div>
 
-      {/* 5 Vertical Columns Container */}
-      <div className="grid min-h-[660px] grid-cols-1 gap-4 sm:grid-cols-2 lg:min-h-[max(540px,80svh)] lg:grid-cols-5">
+      {/* 5 Vertical Columns Container (Accordion on desktop hover) */}
+      <div
+        className="grid min-h-[660px] grid-cols-1 gap-4 sm:grid-cols-2 lg:flex lg:flex-row lg:h-[max(560px,80svh)] lg:min-h-0"
+        onMouseLeave={() => setHoveredIndex(null)}
+      >
         {PROJECTS.map((project, idx) => {
           // Stagger delay for the staircase effect (left to right)
           const delayMs = idx * 140;
@@ -167,27 +175,71 @@ export default function ColumnsShowcaseSection() {
           return (
             <div
               key={project.id}
-              className={`group relative flex min-h-[420px] flex-col justify-between overflow-hidden bg-[#141314] select-none transition-opacity duration-500 ease-out sm:min-h-[500px] lg:h-full lg:min-h-[540px] ${isDimmed ? "opacity-45" : "opacity-100"
-                }`}
-              onMouseEnter={() => setHoveredIndex(idx)}
-              onMouseLeave={() => setHoveredIndex(null)}
+              role="link"
+              tabIndex={0}
+              onPointerDown={(e) => {
+                lastPointerTypeRef.current = e.pointerType;
+              }}
+              onClick={() => {
+                // On touch (including iPadOS Safari, which can fire mouseenter before click),
+                // first tap expands the card and second tap navigates to detail.
+                if (lastPointerTypeRef.current !== "mouse" && hoveredIndex !== idx) {
+                  setHoveredIndex(idx);
+                  return;
+                }
+                triggerPageTransition(() => {
+                  router.push(`/servicios/${project.id}`);
+                });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  triggerPageTransition(() => {
+                    router.push(`/servicios/${project.id}`);
+                  });
+                }
+              }}
+              className={`group relative flex min-h-[420px] flex-col justify-between overflow-hidden bg-[#141314] cursor-pointer select-none transition-[flex-grow] duration-600 ease-[cubic-bezier(0.22,1,0.36,1)] sm:min-h-[500px] lg:h-full lg:min-h-0 lg:min-w-0 isolate ${
+                isHovered
+                  ? "lg:flex-[3.2]"
+                  : isDimmed
+                    ? "lg:flex-[0.45]"
+                    : "lg:flex-[1]"
+              }`}
+              onMouseEnter={() => {
+                if (lastPointerTypeRef.current === "mouse") {
+                  setHoveredIndex(idx);
+                }
+              }}
             >
-              {/* Background Image with Zoom */}
-              <div className="absolute -inset-px overflow-hidden">
-                <Image
-                  src={project.image}
-                  alt={project.title}
-                  fill
-                  sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 20vw"
-                  className="object-cover object-center transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.06]"
-                  loading={idx < 3 ? "eager" : undefined}
-                />
-              </div>
+              {/* Background Image (full bleed, zero negative inset seams) */}
+              <Image
+                src={project.image}
+                alt={project.title}
+                fill
+                sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 40vw"
+                className="object-cover object-center transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                loading={idx < 3 ? "eager" : undefined}
+              />
 
-              {/* Dark Gradient Overlay - ONLY visible on hover */}
+              {/* Dim overlay for non-hovered cards (keeps corners crisp, avoids parent opacity bleed) */}
               <div
-                className={`absolute inset-0 bg-[#141314]/45 bg-gradient-to-t from-[#141314] via-[#141314]/65 to-transparent pointer-events-none transition-opacity duration-400 ease-out max-lg:opacity-100 ${isHovered ? "opacity-100" : "opacity-0"
-                  }`}
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-0 bg-[#141314]/55 transition-opacity duration-400 ease-out ${
+                  isDimmed ? "opacity-100" : "opacity-0"
+                }`}
+              />
+
+              {/* Full-coverage dark gradient overlay for the active/hovered card */}
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-0 transition-opacity duration-400 ease-out max-lg:opacity-100 ${
+                  isHovered ? "opacity-100" : "opacity-0"
+                }`}
+                style={{
+                  background:
+                    "linear-gradient(to top, rgba(20,19,20,0.96) 0%, rgba(20,19,20,0.72) 45%, rgba(20,19,20,0.35) 100%)",
+                }}
               />
 
               {/* Floating Orange Tag in the Center: VER PROYECTO */}
@@ -204,31 +256,29 @@ export default function ColumnsShowcaseSection() {
                 </div>
               </div>
 
-              {/* Bottom Info Bar: Title, Bracketed Tags & Description (ONLY ON HOVER) */}
+              {/* Bottom Info Bar: Title & Services (expands comfortably on hover) */}
               <div
-                className={`relative z-10 flex flex-col justify-end p-5 transition-all duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] max-lg:pointer-events-auto max-lg:translate-y-0 max-lg:opacity-100 ${isHovered
-                  ? "opacity-100 translate-y-0 pointer-events-auto"
+                className={`relative z-10 flex flex-col justify-end p-5 lg:p-8 transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] max-lg:pointer-events-auto max-lg:translate-y-0 max-lg:opacity-100 ${isHovered
+                  ? "opacity-100 translate-y-0 pointer-events-auto delay-100"
                   : "opacity-0 translate-y-6 pointer-events-none"
                   }`}
               >
-                {/* Title and Bracketed Tag Row */}
-                <div className="flex flex-col gap-1 mb-2.5">
-                  <h3 className="font-mono text-sm sm:text-[15px] tracking-[0.08em] text-white font-bold uppercase">
+                <div className="flex flex-col gap-1 mb-3 lg:mb-4">
+                  <h3 className="font-sans text-xl sm:text-2xl lg:text-3xl tracking-[-0.015em] text-white font-bold uppercase lg:whitespace-nowrap">
                     {project.title}
                   </h3>
-
                 </div>
 
                 {project.services ? (
-                  <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 font-mono text-[10.5px] sm:text-[11px] leading-[1.4] text-[#d4d3d4] uppercase">
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2 font-mono text-[11px] sm:text-xs lg:text-[13px] leading-[1.45] text-[#e5e4e5] uppercase">
                     {project.services.map((service) => (
-                      <li key={service} className="before:mr-1 before:text-[#e6d4be] before:content-['+']">
+                      <li key={service} className="before:mr-1.5 before:text-[#e6d4be] before:content-['+']">
                         {service}
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="font-sans text-[13px] text-[#d4d3d4] leading-[1.5] line-clamp-2">
+                  <p className="font-sans text-sm lg:text-base text-[#d4d3d4] leading-[1.5] line-clamp-2">
                     {project.description}
                   </p>
                 )}

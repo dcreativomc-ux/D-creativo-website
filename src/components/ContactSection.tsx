@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import React, { useState } from "react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function ContactSection() {
+  const { lang } = useLanguage();
   const [formData, setFormData] = useState({
     nombre: "",
     apellido: "",
@@ -42,7 +44,11 @@ export default function ContactSection() {
       }
 
       setStatus("success");
-      setFeedbackMessage("¡Mensaje recibido! Nos pondremos en contacto contigo a la brevedad.");
+      setFeedbackMessage(
+        lang === "es"
+          ? "¡Mensaje recibido! Nos pondremos en contacto contigo a la brevedad."
+          : "Message received! We'll get back to you shortly."
+      );
       setFormData({
         nombre: "",
         apellido: "",
@@ -78,12 +84,14 @@ export default function ContactSection() {
 
         <div className="grid content-start gap-x-10 gap-y-14 lg:grid-cols-[0.8fr_1.2fr] lg:grid-rows-[auto_1fr] lg:gap-x-16">
           <h1 className="font-[family-name:var(--font-dm-serif-display)] text-6xl leading-[0.88] tracking-[-0.06em] sm:text-7xl lg:text-[76px]">
-            Hablemos.
+            {lang === "es" ? "Hablemos." : "Let's talk."}
           </h1>
 
           <div className="max-w-xl">
             <p className="font-[family-name:var(--font-dm-serif-display)] text-3xl leading-[1.08] tracking-[-0.035em] sm:text-4xl">
-              Cuéntanos sobre tu proyecto. Completa el formulario y nos pondremos en contacto contigo.
+              {lang === "es"
+                ? "Cuéntanos sobre tu proyecto. Completa el formulario y nos pondremos en contacto contigo."
+                : "Tell us about your project. Fill out the form and we'll be in touch."}
             </p>
           </div>
 
@@ -106,11 +114,17 @@ export default function ContactSection() {
                 +52 958 130 5305
               </a>
             </p>
-            <p>Proyectos, colaboraciones e ideas que merecen existir.</p>
+            <p>
+              {lang === "es"
+                ? "Proyectos, colaboraciones e ideas que merecen existir."
+                : "Projects, collaborations, and ideas worth building."}
+            </p>
           </aside>
 
           <form className="w-full" onSubmit={handleSubmit}>
-            <h2 className="text-4xl tracking-[-0.045em] sm:text-5xl">Envía un mensaje</h2>
+            <h2 className="text-4xl tracking-[-0.045em] sm:text-5xl">
+              {lang === "es" ? "Envía un mensaje" : "Send a message"}
+            </h2>
 
             <div className="mt-9 grid gap-x-7 gap-y-8 sm:grid-cols-2">
               <input
@@ -118,7 +132,7 @@ export default function ContactSection() {
                 name="nombre"
                 value={formData.nombre}
                 onChange={handleChange}
-                placeholder="Nombre*"
+                placeholder={lang === "es" ? "Nombre*" : "First name*"}
                 disabled={status === "loading"}
                 className="border-b border-[#141314]/35 bg-transparent pb-2.5 text-base outline-none placeholder:text-[#141314]/55 focus:border-[#141314] disabled:opacity-60"
               />
@@ -127,7 +141,7 @@ export default function ContactSection() {
                 name="apellido"
                 value={formData.apellido}
                 onChange={handleChange}
-                placeholder="Apellido*"
+                placeholder={lang === "es" ? "Apellido*" : "Last name*"}
                 disabled={status === "loading"}
                 className="border-b border-[#141314]/35 bg-transparent pb-2.5 text-base outline-none placeholder:text-[#141314]/55 focus:border-[#141314] disabled:opacity-60"
               />
@@ -145,7 +159,7 @@ export default function ContactSection() {
                 name="empresa"
                 value={formData.empresa}
                 onChange={handleChange}
-                placeholder="Empresa"
+                placeholder={lang === "es" ? "Empresa" : "Company"}
                 disabled={status === "loading"}
                 className="border-b border-[#141314]/35 bg-transparent pb-2.5 text-base outline-none placeholder:text-[#141314]/55 focus:border-[#141314] disabled:opacity-60"
               />
@@ -158,21 +172,35 @@ export default function ContactSection() {
                 className="col-span-full border-b border-[#141314]/35 bg-transparent pb-2.5 text-base text-[#141314] outline-none focus:border-[#141314] disabled:opacity-60"
               >
                 <option value="" disabled className="text-[#141314]/55">
-                  Selecciona un servicio*
+                  {lang === "es" ? "Selecciona un servicio*" : "Select a service*"}
                 </option>
-                <option value="produccion-audiovisual">Producción audiovisual</option>
-                <option value="marketing-comunicacion">Marketing y comunicación</option>
-                <option value="desarrollo-web">Desarrollo web</option>
-                <option value="soluciones-impresas">Soluciones impresas</option>
-                <option value="consultoria-legal">Consultoría legal de marca</option>
-                <option value="otro">Otro proyecto</option>
+                <option value="produccion-audiovisual">
+                  {lang === "es" ? "Producción audiovisual" : "Audiovisual production"}
+                </option>
+                <option value="marketing-comunicacion">
+                  {lang === "es" ? "Marketing y comunicación" : "Marketing & communication"}
+                </option>
+                <option value="desarrollo-web">
+                  {lang === "es" ? "Desarrollo web" : "Web development"}
+                </option>
+                <option value="soluciones-impresas">
+                  {lang === "es" ? "Soluciones impresas" : "Print solutions"}
+                </option>
+                <option value="consultoria-legal">
+                  {lang === "es" ? "Consultoría legal de marca" : "Trademark & brand law"}
+                </option>
+                <option value="otro">{lang === "es" ? "Otro proyecto" : "Other project"}</option>
               </select>
               <textarea
                 required
                 name="mensaje"
                 value={formData.mensaje}
                 onChange={handleChange}
-                placeholder="Cuéntanos más sobre lo que necesitas*"
+                placeholder={
+                  lang === "es"
+                    ? "Cuéntanos más sobre lo que necesitas*"
+                    : "Tell us more about what you need*"
+                }
                 rows={4}
                 disabled={status === "loading"}
                 className="col-span-full resize-none border-b border-[#141314]/35 bg-transparent pb-2.5 text-base outline-none placeholder:text-[#141314]/55 focus:border-[#141314] disabled:opacity-60"
@@ -206,16 +234,18 @@ export default function ContactSection() {
             >
               {status === "loading" ? (
                 <>
-                  ENVIANDO...
+                  {lang === "es" ? "ENVIANDO..." : "SENDING..."}
                   <span className="inline-block animate-spin text-base">⚹</span>
                 </>
               ) : status === "success" ? (
                 <>
-                  ENVIAR OTRO MENSAJE <span className="text-lg leading-none">+</span>
+                  {lang === "es" ? "ENVIAR OTRO MENSAJE" : "SEND ANOTHER MESSAGE"}{" "}
+                  <span className="text-lg leading-none">+</span>
                 </>
               ) : (
                 <>
-                  ENVIAR MENSAJE <span className="text-lg leading-none">+</span>
+                  {lang === "es" ? "ENVIAR MENSAJE" : "SEND MESSAGE"}{" "}
+                  <span className="text-lg leading-none">+</span>
                 </>
               )}
             </button>

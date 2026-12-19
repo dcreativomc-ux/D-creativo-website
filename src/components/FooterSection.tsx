@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import InteractiveCtaButton from "./InteractiveCtaButton";
 import HandsAsciiCanvas from "./HandsAsciiCanvas";
 import FingerSparksCanvas from "./FingerSparksCanvas";
+import { useLanguage } from "@/context/LanguageContext";
 
 const NAME_REGEX = /^[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ\s]+$/;
 const EMAIL_REGEX =
@@ -31,6 +32,7 @@ function validateEmail(value: string): string | null {
 }
 
 export default function FooterSection() {
+  const { lang } = useLanguage();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
@@ -38,6 +40,22 @@ export default function FooterSection() {
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const [hoveredLetter, setHoveredLetter] = useState<number | null>(null);
+  const [autoLetter, setAutoLetter] = useState<number>(0);
+
+  // Infinite letter-by-letter glitch wave across the footer D-CREATIVO wordmark
+  useEffect(() => {
+    const wordLen = "D-CREATIVO".length;
+    let step = 0;
+    const interval = setInterval(() => {
+      if (step < wordLen) {
+        setAutoLetter(step);
+      } else {
+        setAutoLetter(-1); // brief calm pause before restarting
+      }
+      step = (step + 1) % (wordLen + 5);
+    }, 240);
+    return () => clearInterval(interval);
+  }, []);
 
   const handsContainerRef = useRef<HTMLDivElement | null>(null);
   const leftHandRef = useRef<HTMLDivElement | null>(null);
@@ -166,14 +184,16 @@ export default function FooterSection() {
           {/* Column 1: Newsletter Form & Status (Width 300px) */}
           <div className="w-full max-w-[468px]">
             <h3 className="font-sans text-sm sm:text-base font-medium text-[#ffffff] mb-6 tracking-normal">
-              No te pierdas las próximas actualizaciones.
+              {lang === "es"
+                ? "No te pierdas las próximas actualizaciones."
+                : "Don't miss our next updates."}
             </h3>
 
             <form onSubmit={handleSubmit} noValidate className="w-full">
               <div className="mb-3">
                 <input
                   type="text"
-                  placeholder="Nombre"
+                  placeholder={lang === "es" ? "Nombre" : "Name"}
                   value={name}
                   onChange={(e) => handleNameChange(e.target.value)}
                   onBlur={() => name.trim() && setNameError(validateName(name))}
@@ -190,7 +210,7 @@ export default function FooterSection() {
               <div className="mb-3">
                 <input
                   type="email"
-                  placeholder="Correo electrónico"
+                  placeholder={lang === "es" ? "Correo electrónico" : "Email address"}
                   value={email}
                   onChange={(e) => handleEmailChange(e.target.value)}
                   onBlur={() => email.trim() && setEmailError(validateEmail(email))}
@@ -210,10 +230,16 @@ export default function FooterSection() {
                 <InteractiveCtaButton
                   text={
                     status === "loading"
-                      ? "ENVIANDO..."
+                      ? lang === "es"
+                        ? "ENVIANDO..."
+                        : "SENDING..."
                       : status === "success"
-                      ? "¡SUSCRITO!"
-                      : "SUSCRIBIRSE"
+                      ? lang === "es"
+                        ? "¡SUSCRITO!"
+                        : "SUBSCRIBED!"
+                      : lang === "es"
+                      ? "SUSCRIBIRSE"
+                      : "SUBSCRIBE"
                   }
                   variant="white"
                   onClick={() => handleSubmit()}
@@ -234,7 +260,9 @@ export default function FooterSection() {
 
               {status === "idle" && (
                 <p className="font-sans text-sm text-[#999999] mt-5">
-                  Cancela tu suscripción en cualquier momento.
+                  {lang === "es"
+                    ? "Cancela tu suscripción en cualquier momento."
+                    : "Unsubscribe anytime."}
                 </p>
               )}
             </form>
@@ -351,7 +379,11 @@ export default function FooterSection() {
           >
             <p className="text-xs text-[#999999]">© 2026</p>
             <p className="font-medium text-[#eeeeee] tracking-wide">D-CREATIVO.</p>
-            <p className="text-xs sm:text-sm text-[#aaaaaa]">Nos encantaría colaborar contigo.</p>
+            <p className="text-xs sm:text-sm text-[#aaaaaa]">
+              {lang === "es"
+                ? "Nos encantaría colaborar contigo."
+                : "We'd love to work with you."}
+            </p>
           </div>
         </div>
 
@@ -382,7 +414,8 @@ export default function FooterSection() {
           onPointerLeave={() => setHoveredLetter(null)}
         >
           {Array.from("D-CREATIVO").map((letter, index) => {
-            const distance = hoveredLetter === null ? Infinity : Math.abs(hoveredLetter - index);
+            const activeIdx = hoveredLetter !== null ? hoveredLetter : autoLetter;
+            const distance = activeIdx < 0 ? Infinity : Math.abs(activeIdx - index);
             const effectClass = distance === 0 ? "footer-wordmark-glyph-active" : distance === 1 ? "footer-wordmark-glyph-near" : "";
 
             return (

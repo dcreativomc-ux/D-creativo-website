@@ -6,9 +6,11 @@ import AsciiCanvas from "./AsciiCanvas";
 import ClientLogos from "./ClientLogos";
 import InteractiveCtaButton from "./InteractiveCtaButton";
 import { usePreloader } from "@/context/PreloaderContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function HeroSection() {
   const { isLoading, replayPreloader, triggerPageTransition } = usePreloader();
+  const { lang } = useLanguage();
   const router = useRouter();
   const [hasRevealed, setHasRevealed] = useState(false);
 
@@ -75,7 +77,15 @@ export default function HeroSection() {
                     transitionDelay: "60ms",
                   }}
                 >
-                  LLEVAMOS <span className="italic">TU MARCA</span>
+                  {lang === "es" ? (
+                    <>
+                      LLEVAMOS <span className="italic">TU MARCA</span>
+                    </>
+                  ) : (
+                    <>
+                      WE TAKE <span className="italic">YOUR BRAND</span>
+                    </>
+                  )}
                 </span>
               </span>
               <br />
@@ -100,7 +110,7 @@ export default function HeroSection() {
                     transitionDelay: "200ms",
                   }}
                 >
-                  A OTRO NIVEL
+                  {lang === "es" ? "A OTRO NIVEL" : "TO THE NEXT LEVEL"}
                 </span>
               </span>
             </h1>
@@ -116,7 +126,9 @@ export default function HeroSection() {
               transitionDelay: "200ms",
             }}
           >
-            Somos una agencia de comunicación estratégica y marketing. Unimos estrategia, branding y contenido para que tu marca conecte con las personas correctas y venda más.
+            {lang === "es"
+              ? "Somos una agencia de comunicación estratégica y marketing. Unimos estrategia, branding y contenido para que tu marca conecte con las personas correctas y venda más."
+              : "We are a strategic communication and marketing studio. We unite strategy, branding, and content so your brand connects with the right audience and drives growth."}
           </p>
 
           {/* CTA Buttons */}
@@ -130,7 +142,7 @@ export default function HeroSection() {
             }}
           >
             <InteractiveCtaButton
-              text="AGENDA UNA CITA"
+              text={lang === "es" ? "AGENDA UNA CITA" : "BOOK A CALL"}
               className="[&>span:first-child]:w-[210px] [&>span:first-child]:justify-center sm:[&>span:first-child]:w-[260px]"
               onClick={() => triggerPageTransition(() => {
                 replayPreloader();

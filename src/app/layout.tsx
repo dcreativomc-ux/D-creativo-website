@@ -3,9 +3,11 @@ import { DM_Sans, DM_Serif_Display, Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { PreloaderProvider } from "@/context/PreloaderContext";
 import { ColorPaletteProvider } from "@/context/ColorPaletteContext";
+import { LanguageProvider } from "@/context/LanguageContext";
 import Preloader from "@/components/Preloader";
 import PageTransitionOverlay from "@/components/PageTransitionOverlay";
 import Header from "@/components/Header";
+import ScrollResetOnReload from "@/components/ScrollResetOnReload";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -58,24 +60,30 @@ export default function RootLayout({
   return (
     <html
       lang="es"
+      data-scroll-behavior="smooth"
       className={`${geistSans.variable} ${geistMono.variable} ${dmSerifDisplay.variable} ${dmSans.variable} h-full antialiased dark`}
     >
       <body className="min-h-full flex flex-col bg-[#141314] text-[#ffffff] relative selection:bg-[#e6d4be] selection:text-black">
-        <ColorPaletteProvider>
-          <PreloaderProvider>
-            {/* Initial Loading Screen */}
-            <Preloader />
+        <LanguageProvider>
+          <ColorPaletteProvider>
+            <PreloaderProvider>
+              {/* Reset scroll to top on page reload */}
+              <ScrollResetOnReload />
 
-            {/* 12-Column Grid Wipe Page Transition */}
-            <PageTransitionOverlay />
+              {/* Initial Loading Screen */}
+              <Preloader />
 
-            {/* Global Header */}
-            <Header />
+              {/* 12-Column Grid Wipe Page Transition */}
+              <PageTransitionOverlay />
 
-            {/* Page Content */}
-            <main className="flex-1 w-full relative z-10">{children}</main>
-          </PreloaderProvider>
-        </ColorPaletteProvider>
+              {/* Global Header */}
+              <Header />
+
+              {/* Page Content */}
+              <main className="flex-1 w-full relative z-10">{children}</main>
+            </PreloaderProvider>
+          </ColorPaletteProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

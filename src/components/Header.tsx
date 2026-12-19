@@ -26,7 +26,30 @@ export default function Header() {
   const pathname = usePathname();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [hoveredNavIdx, setHoveredNavIdx] = useState<number | null>(null);
+  const [indicatorY, setIndicatorY] = useState<number>(0);
+  const [indicatorSpin, setIndicatorSpin] = useState<number>(0);
+  const prevTargetIdxRef = useRef<number>(0);
   const headerRef = useRef<HTMLElement | null>(null);
+  const navItemRefs = useRef<(HTMLLIElement | null)[]>([]);
+
+  const activeNavIdx = Math.max(
+    0,
+    NAV_ITEMS.findIndex((item) => item.href === pathname)
+  );
+  const targetNavIdx = hoveredNavIdx !== null ? hoveredNavIdx : activeNavIdx;
+
+  useEffect(() => {
+    const el = navItemRefs.current[targetNavIdx];
+    if (el) {
+      setIndicatorY(el.offsetTop + el.offsetHeight * 0.5);
+    }
+    const delta = targetNavIdx - prevTargetIdxRef.current;
+    if (delta !== 0) {
+      setIndicatorSpin((prev) => prev + delta * 180);
+      prevTargetIdxRef.current = targetNavIdx;
+    }
+  }, [targetNavIdx, isMenuOpen]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -205,13 +228,36 @@ export default function Header() {
         >
           <div className="grid grid-cols-1 gap-10 p-6 sm:p-10 lg:grid-cols-[1.25fr_0.9fr_1.35fr] lg:gap-12 lg:p-12">
             {/* Column 1: Primary Navigation */}
-            <nav aria-label="Navegación principal" className="flex flex-col justify-between gap-3">
-              <ul className="flex flex-col space-y-2 sm:space-y-3">
+            <nav
+              aria-label="Navegación principal"
+              className="flex flex-col justify-between gap-3"
+              onMouseLeave={() => setHoveredNavIdx(null)}
+            >
+              <ul className="relative flex flex-col space-y-2 sm:space-y-3 pl-11 sm:pl-14">
+                {/* Single sliding square indicator that travels and spins between links */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-0 top-0 inline-flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  style={{
+                    transform: `translate3d(0, ${indicatorY}px, 0) translateY(-50%)`,
+                  }}
+                >
+                  <span
+                    className="block h-full w-full bg-[#e6d4be] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    style={{
+                      transform: `rotate(${indicatorSpin}deg) scale(${hoveredNavIdx !== null ? 1.15 : 1})`,
+                    }}
+                  />
+                </span>
+
                 {NAV_ITEMS.map((item, idx) => {
                   const isActive = pathname === item.href;
                   return (
                     <li
                       key={item.href}
+                      ref={(el) => {
+                        navItemRefs.current[idx] = el;
+                      }}
                       style={{
                         transitionDelay: isMenuOpen ? `${100 + idx * 70}ms` : "0ms",
                       }}
@@ -222,29 +268,13 @@ export default function Header() {
                       <button
                         type="button"
                         onClick={() => navigateTo(item.href, item.href === "/contacto")}
-                        className={`group flex items-center gap-4 sm:gap-5 text-left font-sans text-5xl sm:text-6xl lg:text-[68px] xl:text-[74px] font-medium tracking-tight leading-[1.02] uppercase transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
+                        onMouseEnter={() => setHoveredNavIdx(idx)}
+                        className={`group flex items-center text-left font-sans text-5xl sm:text-6xl lg:text-[68px] xl:text-[74px] font-medium tracking-tight leading-[1.02] uppercase transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
                           isActive
-                            ? "text-[#e6d4be]"
-                            : "text-[#eeeeee] hover:text-[#e6d4be] hover:translate-x-2"
+                            ? "text-[#e6d4be] translate-x-2"
+                            : "text-[#eeeeee] hover:text-[#e6d4be] hover:translate-x-5 sm:hover:translate-x-6"
                         }`}
                       >
-                        <span className="relative inline-flex h-4 w-4 sm:h-5 sm:w-5 shrink-0 items-center justify-center">
-                          {/* Square indicator */}
-                          <span
-                            className={`absolute inset-0 bg-[#e6d4be] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-0 group-hover:rotate-90 group-hover:opacity-0 ${
-                              isActive ? "scale-100 opacity-100" : "scale-0 opacity-0"
-                            }`}
-                          />
-                          {/* Thick rotating asterisk on hover */}
-                          <span
-                            aria-hidden="true"
-                            className="absolute inset-0 flex items-center justify-center scale-0 -rotate-90 opacity-0 transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 group-hover:rotate-90 group-hover:opacity-100"
-                          >
-                            <span className="absolute h-[3.5px] w-full bg-[#e6d4be]" />
-                            <span className="absolute h-[3.5px] w-full rotate-60 bg-[#e6d4be]" />
-                            <span className="absolute h-[3.5px] w-full -rotate-60 bg-[#e6d4be]" />
-                          </span>
-                        </span>
                         <span>{item.label}</span>
                       </button>
                     </li>

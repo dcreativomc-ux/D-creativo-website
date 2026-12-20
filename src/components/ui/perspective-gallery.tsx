@@ -248,6 +248,8 @@ export function PerspectiveGallery({
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [isContracting, setIsContracting] = useState(false);
   const [mobileFlipDir, setMobileFlipDir] = useState<1 | -1>(1);
+  const [mobileTrackIdx, setMobileTrackIdx] = useState(Math.floor(items.length / 2) + 1);
+  const [mobileTrackAnimating, setMobileTrackAnimating] = useState(true);
   const [swapKey, setSwapKey] = useState(0);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
@@ -481,25 +483,32 @@ export function PerspectiveGallery({
   // Infinite wrap-around so users never hit a dead end
   const wrap = (n: number) => ((n % items.length) + items.length) % items.length;
 
-  const choreographedSwap = (nextIdx: number, dir: 1 | -1 = 1) => {
+  const extendedItems = [items[items.length - 1], ...items, items[0]];
+
+  const choreographedSwap = (nextIdx: number, dir: 1 | -1 = 1, rawTrackTarget?: number) => {
     if (switchTimerRef.current) clearTimeout(switchTimerRef.current);
     setHoveredIdx(null);
     setMobileFlipDir(dir);
-    setIsContracting(true);
     const isMobile = typeof window !== "undefined" && window.innerWidth < 1024;
     if (isMobile) {
+      // Seamless infinite horizontal sliding track with cloned bookends
+      setIsContracting(false);
+      setMobileTrackAnimating(true);
+      setMobileTrackIdx(rawTrackTarget ?? nextIdx + 1);
+      setActive(nextIdx);
+      setExpandedIdx(nextIdx);
+      setSwapKey((k) => k + 1);
       expandedFrameRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
     }
-    // Mobile: exact 260ms midpoint when card reaches 90° edge-on; Desktop: 460ms Stage Manager fold
-    switchTimerRef.current = setTimeout(
-      () => {
-        setActive(nextIdx);
-        setExpandedIdx(nextIdx);
-        setSwapKey((k) => k + 1);
-        setIsContracting(false);
-      },
-      isMobile ? 260 : 460
-    );
+    setIsContracting(true);
+    // Desktop: 460ms Stage Manager fold
+    switchTimerRef.current = setTimeout(() => {
+      setActive(nextIdx);
+      setExpandedIdx(nextIdx);
+      setSwapKey((k) => k + 1);
+      setIsContracting(false);
+    }, 460);
   };
 
   const goToIndex = (next: number) => {
@@ -507,9 +516,33 @@ export function PerspectiveGallery({
     if (wrapped === active) return;
     const dir: 1 | -1 = next > active ? 1 : -1;
     if (isExpanded) {
-      choreographedSwap(wrapped, dir);
+      let rawTarget = wrapped + 1;
+      if (active === items.length - 1 && next === items.length) {
+        rawTarget = items.length + 1; // slide forward into clone of 01
+      } else if (active === 0 && next === -1) {
+        rawTarget = 0; // slide backward into clone of last
+      }
+      choreographedSwap(wrapped, dir, rawTarget);
     } else {
       setActive(wrapped);
+      setMobileTrackIdx(wrapped + 1);
+    }
+  };
+
+  const handleMobileTrackTransitionEnd = (e: React.TransitionEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (mobileTrackIdx === 0) {
+      setMobileTrackAnimating(false);
+      setMobileTrackIdx(items.length);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setMobileTrackAnimating(true));
+      });
+    } else if (mobileTrackIdx === items.length + 1) {
+      setMobileTrackAnimating(false);
+      setMobileTrackIdx(1);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setMobileTrackAnimating(true));
+      });
     }
   };
 
@@ -529,6 +562,8 @@ export function PerspectiveGallery({
     if (i === active) {
       onSelectItem?.(items[i]);
       setIsContracting(false);
+      setMobileTrackAnimating(false);
+      setMobileTrackIdx(i + 1);
       setExpandedIdx(i);
       setSwapKey((k) => k + 1);
       if (typeof window !== "undefined" && window.innerWidth < 1024) {
@@ -538,6 +573,7 @@ export function PerspectiveGallery({
       }
     } else {
       setActive(i);
+      setMobileTrackIdx(i + 1);
     }
   };
 
@@ -581,12 +617,8 @@ export function PerspectiveGallery({
         ]);
 
   const panelAnimClass = isContracting
-    ? mobileFlipDir === 1
-      ? "animate-[mobileFlipOutNext_260ms_cubic-bezier(0.55,0.06,0.68,0.19)_forwards] lg:animate-[stageContract_460ms_cubic-bezier(0.76,0,0.24,1)_forwards]"
-      : "animate-[mobileFlipOutPrev_260ms_cubic-bezier(0.55,0.06,0.68,0.19)_forwards] lg:animate-[stageContract_460ms_cubic-bezier(0.76,0,0.24,1)_forwards]"
-    : mobileFlipDir === 1
-      ? "animate-[mobileFlipInNext_360ms_cubic-bezier(0.22,1,0.36,1)] lg:animate-[stageExpand_780ms_cubic-bezier(0.76,0,0.24,1)]"
-      : "animate-[mobileFlipInPrev_360ms_cubic-bezier(0.22,1,0.36,1)] lg:animate-[stageExpand_780ms_cubic-bezier(0.76,0,0.24,1)]";
+    ? "animate-[stageContract_460ms_cubic-bezier(0.76,0,0.24,1)_forwards]"
+    : "animate-[stageExpand_780ms_cubic-bezier(0.76,0,0.24,1)]";
 
   return (
     <section
@@ -640,12 +672,216 @@ export function PerspectiveGallery({
           isExpanded ? "lg:min-h-[600px]" : "h-[360px] sm:h-[400px]"
         )}
       >
-        {/* Connected Active Card + Right-Side Extension Frame (borderless, NO inner scrollbar) */}
+        {/* Mobile-only REAL horizontal sliding track (cards physically slide side-by-side, ZERO fade out!) */}
         {isExpanded && currentItem && (
           <div
             ref={expandedFrameRef}
-            className="relative lg:ml-[225px] z-10 flex items-center lg:min-h-[600px] scroll-mt-24"
+            className="lg:hidden relative z-10 w-full overflow-hidden bg-white shadow-[0_24px_60px_rgba(0,0,0,0.14)] scroll-mt-24"
           >
+            {/* Stationary clean control bar ABOVE the sliding cards */}
+            <div className="flex items-center justify-between gap-3 bg-[#f4f3ef] px-4 py-3 border-b border-black/10">
+              <span className="font-mono text-[11px] font-semibold tracking-[0.16em] text-[#141314] uppercase tabular-nums">
+                0{expandedIdx + 1} / 0{items.length}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label={lang === "es" ? "Proyecto anterior" : "Previous project"}
+                  onClick={() => goToIndex(active - 1)}
+                  className="grid size-8 place-items-center bg-white text-[#141314] active:scale-95 transition-transform cursor-pointer"
+                >
+                  <ChevronLeft className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={lang === "es" ? "Siguiente proyecto" : "Next project"}
+                  onClick={() => goToIndex(active + 1)}
+                  className="grid size-8 place-items-center bg-white text-[#141314] active:scale-95 transition-transform cursor-pointer"
+                >
+                  <ChevronRight className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCloseExpanded}
+                  aria-label={lang === "es" ? "Cerrar detalle del proyecto" : "Close project details"}
+                  className="ml-1 grid size-8 place-items-center bg-[#141314] text-[#e6d4be] active:scale-95 transition-transform cursor-pointer"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Real side-by-side infinite sliding track with cloned bookends */}
+            <div
+              onTransitionEnd={handleMobileTrackTransitionEnd}
+              className={cn(
+                "flex items-start will-change-transform",
+                mobileTrackAnimating
+                  ? "transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  : "transition-none"
+              )}
+              style={{ transform: `translate3d(-${mobileTrackIdx * 100}%, 0, 0)` }}
+            >
+              {extendedItems.map((slideItem, rawIdx) => {
+                const realIdx = (rawIdx - 1 + items.length) % items.length;
+                const slideIdx = realIdx;
+                const isSlideCurrent = rawIdx === mobileTrackIdx;
+                const slideImages =
+                  slideItem.gallery && slideItem.gallery.length > 0
+                    ? slideItem.gallery
+                    : [slideItem.image, "/projects/1.webp", "/projects/2.webp", "/projects/3.webp"].filter(
+                        (src, idx, arr) => arr.indexOf(src) === idx
+                      );
+                const slidePalette =
+                  slideItem.palette && slideItem.palette.length > 0
+                    ? slideItem.palette
+                    : DEFAULT_PALETTE;
+                const slideScope =
+                  slideItem.scope ??
+                  (lang === "es"
+                    ? [
+                        "Dirección creativa y concepto",
+                        "Sistema visual y aplicaciones",
+                        "Producción y entrega final",
+                      ]
+                    : [
+                        "Creative direction & concept",
+                        "Visual system & applications",
+                        "Production & final delivery",
+                      ]);
+                const shownImgIdx = isSlideCurrent ? activeImageIdx : 0;
+
+                return (
+                  <div key={`m-slide-${slideItem.title}-${rawIdx}`} className="w-full shrink-0 bg-white">
+                    {/* Photo */}
+                    <div className="relative flex flex-col justify-end min-h-[250px] sm:min-h-[320px] bg-[#141314] overflow-hidden">
+                      <Image
+                        src={slideImages[shownImgIdx] || slideItem.image}
+                        alt={slideItem.title}
+                        fill
+                        sizes="100vw"
+                        onClick={() => {
+                          if (isSlideCurrent) setIsLightboxOpen(true);
+                        }}
+                        className="object-cover cursor-zoom-in"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isSlideCurrent) setIsLightboxOpen(true);
+                        }}
+                        aria-label={lang === "es" ? "Ver imagen en pantalla completa" : "View image fullscreen"}
+                        className="absolute top-3 right-3 z-20 grid size-9 place-items-center bg-[#141314]/75 text-white cursor-pointer"
+                      >
+                        <Maximize2 className="size-4" />
+                      </button>
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#141314]/92 via-[#141314]/25 to-[#141314]/15"
+                      />
+                      <div className="relative z-10 p-5 text-white space-y-3">
+                        <div>
+                          <h3 className="font-[family-name:var(--font-dm-serif-display)] text-2xl font-normal tracking-[-0.02em] leading-[1.06] text-white uppercase">
+                            {slideItem.title}
+                          </h3>
+                          <p className="mt-1 font-mono text-[11px] tracking-[0.1em] text-white/90 uppercase">
+                            {slideItem.subtitle}
+                          </p>
+                        </div>
+                        {slideImages.length > 1 && (
+                          <div className="grid grid-cols-4 gap-2">
+                            {slideImages.slice(0, 4).map((src, idx) => (
+                              <button
+                                key={`${src}-${idx}`}
+                                type="button"
+                                onClick={() => isSlideCurrent && setActiveImageIdx(idx)}
+                                className={cn(
+                                  "relative aspect-[4/3] overflow-hidden cursor-pointer transition-opacity",
+                                  shownImgIdx === idx ? "ring-2 ring-white opacity-100" : "opacity-55"
+                                )}
+                              >
+                                <Image src={src} alt="" fill sizes="90px" className="object-cover" />
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Details */}
+                    <div className="bg-[#f4f3ef]/60 p-5 space-y-4">
+                      <div className="border-b border-black/10 pb-3.5">
+                        <p className="font-mono text-[10px] tracking-[0.2em] text-[#666566] uppercase">
+                          {lang === "es" ? "Detalle del proyecto" : "Project details"} — 0{slideIdx + 1} / 0{items.length}
+                        </p>
+                        <p className="mt-2 font-sans text-sm text-[#2a292a] leading-relaxed">
+                          {slideItem.description ||
+                            (lang === "es"
+                              ? "Resumen provisional del proyecto. Aquí irá el contexto real, reto y resultado obtenido con el cliente."
+                              : "Placeholder project overview. Real client context, challenge, and outcomes will live here.")}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="font-mono text-[10px] tracking-[0.2em] text-[#666566] uppercase mb-1.5">
+                          {lang === "es" ? "Enfoque / Por qué" : "Approach / Why"}
+                        </p>
+                        <p className="font-sans text-sm text-[#3a393a] leading-relaxed">
+                          {slideItem.rationale ||
+                            (lang === "es"
+                              ? "Se priorizó una dirección visual sobria y reconocible para destacar la marca frente a su competencia sin saturar al usuario."
+                              : "We prioritized a restrained, unmistakable visual direction to set the brand apart without overwhelming the user.")}
+                        </p>
+                      </div>
+
+                      <div className="border-t border-black/10 pt-3.5">
+                        <p className="font-mono text-[10px] tracking-[0.2em] text-[#666566] uppercase mb-2">
+                          {lang === "es" ? "Qué se hizo" : "What we built"}
+                        </p>
+                        <ul className="space-y-1.5 font-sans text-sm text-[#141314]">
+                          {slideScope.map((line) => (
+                            <li key={line} className="before:mr-2 before:font-mono before:text-[#141314] before:content-['■']">
+                              {line}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="border-t border-black/10 pt-3.5">
+                        <p className="font-mono text-[10px] tracking-[0.2em] text-[#666566] uppercase mb-2.5">
+                          {lang === "es" ? "Paleta de colores" : "Color palette"}
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {slidePalette.map((swatch) => (
+                            <AsciiColorSwatch key={swatch.hex} swatch={swatch} />
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="pt-4 border-t border-black/10 flex flex-wrap items-center justify-between gap-4">
+                        <InteractiveCtaButton
+                          text={lang === "es" ? "COTIZAR PROYECTO" : "QUOTE PROJECT"}
+                          onClick={() => onQuote?.()}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleCloseExpanded}
+                          className="font-mono text-[11px] tracking-[0.16em] text-[#525152] uppercase underline underline-offset-4 cursor-pointer"
+                        >
+                          {lang === "es" ? "Volver al carrusel" : "Back to carousel"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Desktop-only Stage Manager Connected Frame (borderless, NO inner scrollbar) */}
+        {isExpanded && currentItem && (
+          <div className="hidden lg:flex relative lg:ml-[225px] z-10 items-center lg:min-h-[600px]">
             <div
               key={swapKey}
               className={cn(
@@ -972,6 +1208,12 @@ export function PerspectiveGallery({
           <ChevronRight className="size-4" />
         </button>
       </div>
+
+      {!isExpanded && (
+        <p className="lg:hidden mt-4 font-mono text-[10px] tracking-[0.2em] text-[#666566] uppercase select-none">
+          {lang === "es" ? "← Desliza para ver más →" : "← Swipe to explore →"}
+        </p>
+      )}
 
       {/* Physical Book Page-Curl Lightbox (zero external dependencies, 60fps Canvas corner-peel) */}
       {isLightboxOpen && currentItem && (

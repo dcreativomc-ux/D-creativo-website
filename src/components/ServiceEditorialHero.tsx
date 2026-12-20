@@ -93,8 +93,8 @@ export default function ServiceEditorialHero({
   return (
     <>
       {/* Scrollable container with sticky full-bleed photograph */}
-      <div ref={wrapperRef} className="relative h-[125svh] w-full bg-[#141314]">
-        <div className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#141314]">
+      <div ref={wrapperRef} className="relative h-[120dvh] w-full bg-[#141314]">
+        <div className="sticky top-0 h-[100dvh] w-full overflow-hidden bg-[#141314]">
           {/* Parallax full-bleed background image */}
           <div
             ref={bgRef}

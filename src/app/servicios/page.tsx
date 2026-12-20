@@ -347,13 +347,13 @@ export default function ServiciosPage() {
         }}
       >
         <div
-          className={`flex flex-col md:grid md:grid-cols-[1fr_auto_1fr] md:items-center gap-6 border-y border-black/10 py-5 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          className={`flex flex-col lg:grid lg:grid-cols-[1fr_auto_1fr] lg:items-center gap-5 lg:gap-6 border-y border-black/10 py-5 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
             mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
           }`}
         >
-          {/* Left: Active Index Counter */}
-          <div className="flex items-center gap-3 self-start md:self-auto">
-            <span className="bg-[#141314] text-[#e6d4be] font-mono text-xs font-bold tracking-[0.16em] px-3.5 py-2 uppercase">
+          {/* Left: Active Index Counter (centered on mobile & iPad portrait) */}
+          <div className="flex items-center justify-center lg:justify-start gap-3 self-center lg:self-auto">
+            <span className="shrink-0 whitespace-nowrap bg-[#141314] text-[#e6d4be] font-mono text-xs font-bold tracking-[0.16em] px-3.5 py-2 uppercase">
               {activeService.number} / 0{SERVICES.length}
             </span>
             <span className="font-mono text-xs tracking-[0.14em] text-[#141314] font-semibold uppercase">
@@ -408,8 +408,8 @@ export default function ServiciosPage() {
             })}
           </div>
 
-          {/* Right: View Switcher & Prev / Next Arrows */}
-          <div className="flex items-center justify-end gap-2 self-end md:self-auto">
+          {/* Right: View Switcher & Prev / Next Arrows (centered on mobile & iPad portrait) */}
+          <div className="flex items-center justify-center lg:justify-end gap-2 self-center lg:self-auto">
             <button
               type="button"
               onClick={() => setViewMode("carousel")}
@@ -438,7 +438,7 @@ export default function ServiciosPage() {
               type="button"
               onClick={() => setViewMode("grid3")}
               aria-label="Vista cuadrícula 3 columnas"
-              className={`hidden md:flex h-10 w-10 items-center justify-center border transition-colors cursor-pointer ${
+              className={`hidden lg:flex h-10 w-10 items-center justify-center border transition-colors cursor-pointer ${
                 viewMode === "grid3"
                   ? "bg-[#141314] text-[#e6d4be] border-[#141314]"
                   : "bg-white text-[#141314] border-black/15 hover:border-[#141314]"

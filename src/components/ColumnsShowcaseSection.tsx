@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import InteractiveCtaButton from "./InteractiveCtaButton";
 import { usePreloader } from "@/context/PreloaderContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -169,17 +170,47 @@ export default function ColumnsShowcaseSection() {
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const lastPointerTypeRef = useRef<string>("mouse");
   const [isRevealed, setIsRevealed] = useState(false);
-  const [revealedCards, setRevealedCards] = useState<boolean[]>(() =>
-    PROJECTS.map(() => false)
-  );
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [mobileActive, setMobileActive] = useState(0);
+  const mobileStageRef = useRef<HTMLDivElement | null>(null);
+  const mobileCardRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const mobilePosRef = useRef(0);
+  const mobileTargetRef = useRef(0);
+  const mobileTouchXRef = useRef<number | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const scrollRafRef = useRef(0);
   const router = useRouter();
   const { triggerPageTransition } = usePreloader();
   const { lang } = useLanguage();
 
-  // Stepped staircase reveal on desktop + graceful per-card scroll reveal on mobile
+  // Sync mobile 3D perspective carousel target
+  useEffect(() => {
+    mobileTargetRef.current = mobileActive;
+  }, [mobileActive]);
+
+  // Mobile-only 3D perspective carousel (exact same feel & locked Y axis as PerspectiveGallery)
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      if (window.innerWidth < 1024) {
+        mobilePosRef.current += (mobileTargetRef.current - mobilePosRef.current) * 0.085;
+        const w = Math.min(290, (mobileStageRef.current?.clientWidth ?? 390) * 0.62);
+        mobileCardRefs.current.forEach((el, i) => {
+          if (!el) return;
+          const d = i - mobilePosRef.current;
+          const a = Math.min(Math.abs(d), 3);
+          el.style.transform = `translate3d(${d * w * 0.72}px, 0, 0) rotateY(${Math.max(-1, Math.min(1, -d)) * Math.min(a, 1.4) * 32}deg) scale(${1 - a * 0.14})`;
+          el.style.opacity = String(1 - Math.min(a / 3.0, 0.78));
+          el.style.zIndex = String(100 - Math.round(a * 10));
+        });
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  // Stepped staircase reveal on desktop
   useEffect(() => {
     const sectionObserver = new IntersectionObserver(
       ([entry]) => {
@@ -197,29 +228,77 @@ export default function ColumnsShowcaseSection() {
       sectionObserver.observe(sectionRef.current);
     }
 
-    const cardObservers = cardRefs.current.map((el, idx) => {
-      if (!el) return null;
-      const obs = new IntersectionObserver(
-        ([entry]) => {
-          if (entry.isIntersecting) {
-            setRevealedCards((prev) => {
-              if (prev[idx]) return prev;
-              const next = [...prev];
-              next[idx] = true;
-              return next;
-            });
-            obs.disconnect();
-          }
-        },
-        { threshold: 0.18, rootMargin: "0px 0px -30px 0px" }
-      );
-      obs.observe(el);
-      return obs;
-    });
+    const applyMobileMotion = () => {
+      const track = trackRef.current;
+      const section = sectionRef.current;
+      if (!track || !section) return;
+
+      if (window.innerWidth >= 1024) {
+        cardRefs.current.forEach((el) => {
+          if (!el) return;
+          el.style.transform = "";
+          el.style.opacity = "";
+        });
+        return;
+      }
+
+      // Vertical scroll progress (works going DOWN and back UP!)
+      const vh = window.innerHeight || 800;
+      const rect = section.getBoundingClientRect();
+      const rawV = (vh * 0.98 - rect.top) / (vh * 0.72);
+      const clampedV = Math.max(0, Math.min(1, rawV));
+      const easedV = 1 - Math.pow(1 - clampedV, 2.5);
+      const invV = 1 - easedV;
+
+      // Horizontal carousel center detection
+      const center = track.scrollLeft + track.clientWidth / 2;
+      const activeFloat = center / Math.max(1, track.clientWidth * 0.84);
+
+      cardRefs.current.forEach((el, idx) => {
+        if (!el) return;
+        const cardCenter = el.offsetLeft + el.offsetWidth / 2;
+        const norm = Math.min(1, Math.abs(center - cardCenter) / (el.offsetWidth * 0.92));
+
+        // Center card emphasis (dramatic & smooth: 1.0 in center vs 0.84 on sides)
+        const hScale = 1 - norm * 0.16;
+        const hOpacity = 1 - norm * 0.36;
+        const hDrop = norm * 16;
+
+        // Vertical entrance convergence (spreads, drops, tilts when scrolling in/out)
+        const diff = idx - activeFloat;
+        const vSpreadX = diff * invV * 24;
+        const vDropY = invV * (46 + Math.abs(diff) * 18);
+        const vRotZ = diff * invV * -3.5;
+        const vRotY = Math.max(-1, Math.min(1, -diff)) * invV * 18;
+        const vScale = 0.88 + easedV * 0.12;
+        const vOpacity = 0.4 + easedV * 0.6;
+
+        const finalScale = hScale * vScale;
+        const finalOpacity = hOpacity * vOpacity;
+
+        el.style.transform = `perspective(1200px) translate3d(${vSpreadX.toFixed(1)}px, ${(hDrop + vDropY).toFixed(1)}px, 0) rotateY(${vRotY.toFixed(1)}deg) rotateZ(${vRotZ.toFixed(1)}deg) scale(${finalScale.toFixed(4)})`;
+        el.style.opacity = finalOpacity.toFixed(3);
+      });
+    };
+
+    const scheduleMotion = () => {
+      cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = requestAnimationFrame(applyMobileMotion);
+    };
+
+    applyMobileMotion();
+
+    const track = trackRef.current;
+    window.addEventListener("scroll", scheduleMotion, { passive: true });
+    window.addEventListener("resize", scheduleMotion, { passive: true });
+    track?.addEventListener("scroll", scheduleMotion, { passive: true });
 
     return () => {
+      cancelAnimationFrame(scrollRafRef.current);
       sectionObserver.disconnect();
-      cardObservers.forEach((o) => o?.disconnect());
+      window.removeEventListener("scroll", scheduleMotion);
+      window.removeEventListener("resize", scheduleMotion);
+      track?.removeEventListener("scroll", scheduleMotion);
     };
   }, []);
 
@@ -259,41 +338,15 @@ export default function ColumnsShowcaseSection() {
         </div> */}
       </div>
 
-      {/* 5 Vertical Columns on desktop / Silky continuous 60fps horizontal carousel on mobile */}
+      {/* Desktop 5-Column Expanding Accordion (unchanged) */}
       <div
         ref={trackRef}
-        onScroll={() => {
-          cancelAnimationFrame(scrollRafRef.current);
-          scrollRafRef.current = requestAnimationFrame(() => {
-            const track = trackRef.current;
-            if (!track) return;
-            if (window.innerWidth >= 1024) {
-              cardRefs.current.forEach((el) => {
-                if (!el) return;
-                el.style.transform = "";
-                el.style.opacity = "";
-              });
-              return;
-            }
-            const center = track.scrollLeft + track.clientWidth / 2;
-            cardRefs.current.forEach((el) => {
-              if (!el) return;
-              const cardCenter = el.offsetLeft + el.offsetWidth / 2;
-              const norm = Math.min(1, Math.abs(center - cardCenter) / (el.offsetWidth * 0.95));
-              const scale = 1 - norm * 0.085;
-              const opacity = 1 - norm * 0.32;
-              el.style.transform = `scale(${scale.toFixed(4)})`;
-              el.style.opacity = opacity.toFixed(3);
-            });
-          });
-        }}
-        className="flex flex-row gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-5 px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:px-0 lg:pb-0 lg:overflow-visible lg:gap-4 lg:h-[max(560px,80svh)]"
+        className="hidden lg:flex lg:flex-row lg:gap-4 lg:h-[max(560px,80svh)]"
         onMouseLeave={() => setHoveredIndex(null)}
       >
         {PROJECTS.map((project, idx) => {
           // Stagger delay for the staircase effect (left to right on desktop)
           const delayMs = idx * 140;
-          const isCardShown = revealedCards[idx] || isRevealed;
           const isHovered = hoveredIndex === idx;
           const isAnyHovered = hoveredIndex !== null;
           const isDimmed = isAnyHovered && !isHovered;
@@ -334,7 +387,7 @@ export default function ColumnsShowcaseSection() {
                   });
                 }
               }}
-              className={`group relative flex shrink-0 w-[82vw] sm:w-[60vw] h-[440px] snap-center flex-col justify-between overflow-hidden bg-[#141314] cursor-pointer select-none will-change-transform lg:transition-[flex-grow] lg:duration-[1300ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)] lg:w-auto lg:h-full lg:shrink lg:min-w-0 isolate ${
+              className={`group relative flex shrink-0 w-[84vw] sm:w-[62vw] h-[490px] sm:h-[520px] snap-center flex-col justify-between overflow-hidden bg-[#141314] cursor-pointer select-none will-change-transform lg:transition-[flex-grow] lg:duration-[1300ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)] lg:w-auto lg:h-full lg:shrink lg:min-w-0 isolate ${
                 isHovered
                   ? "lg:flex-[3.2]"
                   : isDimmed
@@ -419,18 +472,126 @@ export default function ColumnsShowcaseSection() {
                 )}
               </div>
 
-              {/* Stepped Staircase Curtain Mask (slides down from top to bottom, -1px bleed prevents subpixel seams) */}
+              {/* Stepped Staircase Curtain Mask (desktop only) */}
               <div
-                className="absolute inset-[-1px] bg-[#141314] z-30 pointer-events-none backface-hidden transition-transform duration-1000 ease-[cubic-bezier(0.76,0,0.24,1)]"
+                className="hidden lg:block absolute inset-[-1px] bg-[#141314] z-30 pointer-events-none backface-hidden transition-transform duration-1000 ease-[cubic-bezier(0.76,0,0.24,1)]"
                 style={{
-                  transform: isCardShown ? "translate3d(0, 102%, 0)" : "translate3d(0, 0, 0)",
-                  transitionDelay: `${isCardShown && revealedCards[idx] ? 0 : delayMs}ms`,
+                  transform: isRevealed ? "translate3d(0, 102%, 0)" : "translate3d(0, 0, 0)",
+                  transitionDelay: `${delayMs}ms`,
                   willChange: "transform",
                 }}
               />
             </div>
           );
         })}
+      </div>
+
+      {/* Mobile-only 3D Perspective Carousel (matches /servicios/[slug] gallery, locked Y axis, swipeable) */}
+      <div className="lg:hidden flex flex-col items-center">
+        <div
+          ref={mobileStageRef}
+          onTouchStart={(e) => {
+            mobileTouchXRef.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            const startX = mobileTouchXRef.current;
+            mobileTouchXRef.current = null;
+            if (startX === null) return;
+            const endX = e.changedTouches[0]?.clientX ?? startX;
+            const deltaX = endX - startX;
+            if (Math.abs(deltaX) > 38) {
+              setMobileActive((prev) =>
+                deltaX < 0
+                  ? (prev + 1) % PROJECTS.length
+                  : (prev - 1 + PROJECTS.length) % PROJECTS.length
+              );
+            }
+          }}
+          className="relative z-20 h-[400px] sm:h-[440px] w-full max-w-xl [perspective:1400px]"
+        >
+          {PROJECTS.map((project, idx) => {
+            const isCurrent = idx === mobileActive;
+            const displayTitle =
+              lang === "en" ? (PROJECTS_EN[project.id]?.title ?? project.title) : project.title;
+            return (
+              <div
+                key={`mobile-3d-${project.id}`}
+                ref={(el) => {
+                  mobileCardRefs.current[idx] = el;
+                }}
+                className="absolute left-1/2 top-0 h-full w-[min(17.5rem,66vw)] -ml-[min(8.75rem,33vw)] will-change-transform"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isCurrent) {
+                      triggerPageTransition(() => {
+                        router.push(`/servicios/${project.id}`);
+                      });
+                    } else {
+                      setMobileActive(idx);
+                    }
+                  }}
+                  className="relative block size-full overflow-hidden rounded-none bg-[#141314] text-left shadow-[0_24px_50px_rgba(0,0,0,0.45)] outline-none cursor-pointer"
+                >
+                  <Image
+                    src={project.image}
+                    alt={displayTitle}
+                    fill
+                    sizes="66vw"
+                    className="object-cover"
+                    loading={idx < 3 ? "eager" : undefined}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-[#141314]/92 via-[#141314]/25 to-transparent"
+                  />
+                  <span className="absolute inset-x-0 bottom-0 p-5 pt-14 text-white">
+                    <span className="block font-sans text-lg font-bold tracking-tight uppercase leading-tight">
+                      {displayTitle}
+                    </span>
+                    <span
+                      className={`mt-2.5 inline-block border-b border-white/75 pb-0.5 font-mono text-[10px] tracking-[0.16em] text-white uppercase transition-[opacity,transform] duration-300 ${
+                        isCurrent ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"
+                      }`}
+                    >
+                      {lang === "es" ? "Ver servicio +" : "View service +"}
+                    </span>
+                  </span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Mobile infinite arrows */}
+        <div className="mt-8 flex items-center gap-3">
+          <button
+            type="button"
+            aria-label={lang === "es" ? "Anterior" : "Previous"}
+            onClick={() =>
+              setMobileActive((prev) => (prev - 1 + PROJECTS.length) % PROJECTS.length)
+            }
+            className="grid size-10 place-items-center border border-white/20 bg-white/5 text-white active:scale-95 transition-transform cursor-pointer"
+          >
+            <ChevronLeft className="size-4" />
+          </button>
+          <p className="w-16 text-center font-mono text-xs tracking-[0.16em] tabular-nums text-[#e6d4be]">
+            0{mobileActive + 1} / 0{PROJECTS.length}
+          </p>
+          <button
+            type="button"
+            aria-label={lang === "es" ? "Siguiente" : "Next"}
+            onClick={() => setMobileActive((prev) => (prev + 1) % PROJECTS.length)}
+            className="grid size-10 place-items-center border border-white/20 bg-white/5 text-white active:scale-95 transition-transform cursor-pointer"
+          >
+            <ChevronRight className="size-4" />
+          </button>
+        </div>
+
+        <p className="mt-4 font-mono text-[10px] tracking-[0.2em] text-[#8e8d8e] uppercase select-none">
+          {lang === "es" ? "← Desliza para ver más →" : "← Swipe to explore →"}
+        </p>
       </div>
     </section>
   );

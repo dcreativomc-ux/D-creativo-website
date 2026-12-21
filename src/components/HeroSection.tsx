@@ -56,7 +56,7 @@ export default function HeroSection() {
           {/* Main Headline with Sequential 2-Line Block Sweep Reveal */}
           <div className="relative inline-block overflow-visible">
             <h1
-              className="font-[family-name:var(--font-dm-serif-display)] text-[34px] sm:text-5xl md:text-6xl lg:text-[80px] xl:text-[88px] font-normal tracking-[-0.035em] leading-[1.08] text-[#eeeeee]"
+              className="font-sans text-[40px] sm:text-6xl md:text-7xl lg:text-[82px] xl:text-[92px] font-bold tracking-[-0.045em] leading-[0.95] text-[#eeeeee] uppercase"
             >
               <span className="relative inline-block sm:whitespace-nowrap">
                 {hasRevealed && (
@@ -79,17 +79,17 @@ export default function HeroSection() {
                 >
                   {lang === "es" ? (
                     <>
-                      LLEVAMOS <span className="italic">TU MARCA</span>
+                      LLEVAMOS <span className="text-[#e6d4be]">TU MARCA</span>
                     </>
                   ) : (
                     <>
-                      WE TAKE <span className="italic">YOUR BRAND</span>
+                      WE TAKE <span className="text-[#e6d4be]">YOUR BRAND</span>
                     </>
                   )}
                 </span>
               </span>
               <br />
-              <span className="relative inline-block mt-1">
+              <span className="relative inline-block mt-1.5">
                 {hasRevealed && (
                   <span
                     aria-hidden="true"
@@ -118,7 +118,7 @@ export default function HeroSection() {
 
           {/* Subtext */}
           <p
-            className="font-[family-name:var(--font-dm-sans)] text-[15px] sm:text-[16px] text-[#8e8d8e] leading-[1.65] max-w-[430px] transition-all duration-1000 ease-[cubic-bezier(0.16,1,0.3,1)]"
+            className="font-sans text-[15px] sm:text-[16px] text-[#8e8d8e] leading-[1.65] max-w-[430px] transition-all duration-1000 ease-[cubic-bezier(0.16,1,0.3,1)]"
             style={{
               marginTop: "28px",
               opacity: hasRevealed ? 1 : 0,

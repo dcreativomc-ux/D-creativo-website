@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import HeroThinkerWebGL from "./HeroThinkerWebGL";
+import AsciiCanvas from "./AsciiCanvas";
 import InteractiveCtaButton from "./InteractiveCtaButton";
 import { usePreloader } from "@/context/PreloaderContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -30,6 +31,7 @@ export default function HeroSection() {
   const scrollProgressRef = useRef(0);
   const mouseParallaxRef = useRef({ x: 0, y: 0 });
   const targetMouseRef = useRef({ x: 0, y: 0 });
+  const bulbAnchorRef = useRef({ cx: 0, cy: 0, r: 64 });
 
   // Direct DOM animation refs
   const brandWrapRef = useRef<HTMLDivElement | null>(null);
@@ -37,6 +39,9 @@ export default function HeroSection() {
   const scrollCueRef = useRef<HTMLButtonElement | null>(null);
   const crosshairsRef = useRef<(HTMLSpanElement | null)[]>([]);
   const beamRef = useRef<HTMLDivElement | null>(null);
+  const bulbHaloRef = useRef<HTMLDivElement | null>(null);
+  const bulbBlastFlashRef = useRef<HTMLDivElement | null>(null);
+  const originalThinkerWrapRef = useRef<HTMLDivElement | null>(null);
   const leftLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const rightLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const act2BlockRef = useRef<HTMLDivElement | null>(null);
@@ -86,7 +91,7 @@ export default function HeroSection() {
       rafId = requestAnimationFrame(tick);
       if (!isHeroActive) return;
 
-      // 1. Normalized scroll progress across the generous 420svh sticky runway (0.0 -> 1.0)
+      // 1. Normalized scroll progress across sticky runway (0.0 -> 1.0)
       let rawScroll = 0;
       const el = runwayRef.current;
       if (el) {
@@ -101,19 +106,19 @@ export default function HeroSection() {
       }
       scrollProgressRef.current = smoothScroll;
 
-      // 2. Smooth 3D mouse depth parallax with spring inertia
+      // 2. Smooth 3D mouse depth parallax with responsive spring inertia
       const mp = mouseParallaxRef.current;
       const tm = targetMouseRef.current;
-      mp.x += (tm.x - mp.x) * 0.068;
-      mp.y += (tm.y - mp.y) * 0.068;
+      mp.x += (tm.x - mp.x) * 0.075;
+      mp.y += (tm.y - mp.y) * 0.075;
 
       const exitFade = 1 - smoothstep(0.68, 0.96, smoothScroll);
 
-      // 3. Architectural crosshair `+` reticle row (subtle 3D parallax + scroll spin)
+      // 3. Architectural crosshair `+` reticle row (amplified 3D depth parallax + scroll spin)
       for (let i = 0; i < 5; i++) {
         const ch = crosshairsRef.current[i];
         if (!ch) continue;
-        const depthMul = i === 2 ? 15 : i === 1 || i === 3 ? 10 : 7;
+        const depthMul = i === 2 ? 24 : i === 1 || i === 3 ? 16 : 10;
         const rot = smoothScroll * (i % 2 === 0 ? 120 : -120);
         const opacity = (0.42 - smoothScroll * 0.14) * exitFade;
         ch.style.transform = `translate3d(${(-mp.x * depthMul).toFixed(2)}px, ${(-mp.y * depthMul * 0.65).toFixed(2)}px, 0) rotate(${rot.toFixed(1)}deg)`;
@@ -123,8 +128,8 @@ export default function HeroSection() {
       // 4. Act 1 Monumental D-CREATIVO kinetic letter transformation (0.04 -> 0.30)
       const wordMorph = smoothstep(0.04, 0.30, smoothScroll);
       if (brandWrapRef.current) {
-        const microPx = -mp.x * 11 * (1 - wordMorph);
-        const microPy = -mp.y * 6 * (1 - wordMorph);
+        const microPx = -mp.x * 16 * (1 - wordMorph);
+        const microPy = -mp.y * 9 * (1 - wordMorph);
         brandWrapRef.current.style.transform = `translate3d(${microPx.toFixed(2)}px, ${microPy.toFixed(2)}px, 0)`;
         brandWrapRef.current.style.pointerEvents = wordMorph < 0.45 ? "auto" : "none";
       }
@@ -168,14 +173,47 @@ export default function HeroSection() {
         scrollCueRef.current.style.pointerEvents = cueOut < 0.6 ? "auto" : "none";
       }
 
-      // 6. Luminous vertical spotlight behind the assembled Thinker (peaks cleanly at 0.48 -> 0.64, then slowly fades)
-      if (beamRef.current) {
-        const beamIn = smoothstep(0.24, 0.50, smoothScroll) * exitFade;
-        beamRef.current.style.opacity = (beamIn * 0.84).toFixed(3);
-        beamRef.current.style.transform = `translate3d(${(-mp.x * 24).toFixed(2)}px, 0, 0) scaleX(${(0.75 + beamIn * 0.25).toFixed(3)})`;
+      // 6. Seamless handoff to 100% EXACT ORIGINAL Canvas2D Thinker (0.38 -> 0.48 IN, 0.63 -> 0.70 OUT into WebGL bulb blast)
+      const originalIn = smoothstep(0.38, 0.47, smoothScroll);
+      const originalOut = 1 - smoothstep(0.63, 0.70, smoothScroll);
+      const originalOpacity = originalIn * originalOut;
+      if (originalThinkerWrapRef.current) {
+        originalThinkerWrapRef.current.style.opacity = originalOpacity.toFixed(3);
+        originalThinkerWrapRef.current.style.pointerEvents = originalOpacity > 0.5 ? "auto" : "none";
       }
 
-      // 7. Act 2 Editorial Manifesto (enters 0.30 -> 0.50, holds through peak, then slowly dissolves 0.68 -> 0.96)
+      // 7. Coquette warm golden incandescent halo right behind the Edison bulb when Thinker forms!
+      const ba = bulbAnchorRef.current;
+      const bulbScreenX = ba.cx - mp.x * 24;
+      const bulbScreenY = ba.cy - mp.y * 16;
+
+      if (bulbHaloRef.current && ba.cx > 0) {
+        const haloIn = smoothstep(0.40, 0.50, smoothScroll);
+        const haloOut = 1 - smoothstep(0.66, 0.78, smoothScroll);
+        const breathe = 0.88 + Math.sin(now * 0.0042) * 0.12;
+        const haloOpacity = haloIn * haloOut * breathe;
+        const haloScale = 0.85 + haloIn * 0.2 + Math.sin(now * 0.003) * 0.04;
+        bulbHaloRef.current.style.opacity = haloOpacity.toFixed(3);
+        bulbHaloRef.current.style.transform = `translate3d(${bulbScreenX.toFixed(1)}px, ${bulbScreenY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${haloScale.toFixed(3)})`;
+      }
+
+      // 8. Dramatic golden bulb explosion flash right as scroll passes 0.64!
+      if (bulbBlastFlashRef.current && ba.cx > 0) {
+        const blastT = clamp01((smoothScroll - 0.635) / 0.16);
+        const flashEnvelope = blastT > 0 && blastT < 1 ? Math.sin(blastT * Math.PI) * (1 - blastT * 0.45) : 0;
+        const blastScale = 0.35 + blastT * 2.4;
+        bulbBlastFlashRef.current.style.opacity = (flashEnvelope * 0.95).toFixed(3);
+        bulbBlastFlashRef.current.style.transform = `translate3d(${bulbScreenX.toFixed(1)}px, ${bulbScreenY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${blastScale.toFixed(3)})`;
+      }
+
+      // 9. Subtle vertical spotlight beam behind the Thinker
+      if (beamRef.current) {
+        const beamIn = smoothstep(0.24, 0.50, smoothScroll) * exitFade;
+        beamRef.current.style.opacity = (beamIn * 0.72).toFixed(3);
+        beamRef.current.style.transform = `translate3d(${(-mp.x * 28).toFixed(2)}px, 0, 0) scaleX(${(0.75 + beamIn * 0.25).toFixed(3)})`;
+      }
+
+      // 10. Act 2 Editorial Manifesto (enters 0.30 -> 0.50, holds through peak, slowly dissolves 0.68 -> 0.96)
       const act2Vis = smoothstep(0.28, 0.38, smoothScroll) * exitFade;
       if (act2BlockRef.current) {
         act2BlockRef.current.style.opacity = act2Vis.toFixed(3);
@@ -212,7 +250,7 @@ export default function HeroSection() {
         ctaWrapRef.current.style.pointerEvents = ctaT > 0.4 ? "auto" : "none";
       }
 
-      // 8. Right-edge minimal scroll progress hairline
+      // 11. Right-edge minimal scroll progress hairline
       if (progressBarRef.current) {
         progressBarRef.current.style.transform = `scaleY(${Math.max(0.06, smoothScroll).toFixed(3)})`;
       }
@@ -268,9 +306,9 @@ export default function HeroSection() {
       aria-label="Hero D-CREATIVO"
       className="relative w-full h-[300svh] sm:h-[320svh] bg-[#141314] text-[#eeeeee] select-none"
     >
-      {/* Sticky full-viewport stage driven smoothly by scroll & 3D mouse depth */}
+      {/* Sticky full-viewport stage driven smoothly by scroll & deep 3D mouse parallax */}
       <div className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#141314]">
-        {/* Subtle atmospheric vignette for luxury studio contrast */}
+        {/* Subtle atmospheric vignette */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-[2]"
@@ -280,14 +318,36 @@ export default function HeroSection() {
           }}
         />
 
-        {/* Luminous vertical volumetric light beam rising behind the Thinker in Act 2 */}
+        {/* Subtle vertical spotlight beam behind the Thinker */}
         <div
           ref={beamRef}
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 bottom-0 z-[4] opacity-0 will-change-transform"
           style={{
             background:
-              "radial-gradient(ellipse 28% 66% at 50% 24%, rgba(230,212,190,0.16) 0%, rgba(255,255,255,0.05) 38%, transparent 74%)",
+              "radial-gradient(ellipse 28% 66% at 50% 24%, rgba(230,212,190,0.14) 0%, rgba(255,255,255,0.04) 38%, transparent 74%)",
+          }}
+        />
+
+        {/* Coquette warm golden-amber light glow emanating from the Edison bulb when Thinker forms */}
+        <div
+          ref={bulbHaloRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 top-0 z-[6] h-[340px] w-[340px] sm:h-[420px] sm:w-[420px] opacity-0 will-change-transform"
+          style={{
+            background:
+              "radial-gradient(circle at center, rgba(255,236,156,0.42) 0%, rgba(255,196,72,0.24) 24%, rgba(235,148,36,0.09) 52%, transparent 74%)",
+          }}
+        />
+
+        {/* Incandescent golden burst flash right when the lightbulb explodes on scroll exit */}
+        <div
+          ref={bulbBlastFlashRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 top-0 z-[15] h-[280px] w-[280px] sm:h-[360px] sm:w-[360px] opacity-0 will-change-transform"
+          style={{
+            background:
+              "radial-gradient(circle at center, rgba(255,250,220,0.85) 0%, rgba(255,212,86,0.52) 28%, rgba(255,145,28,0.18) 56%, transparent 76%)",
           }}
         />
 
@@ -315,13 +375,29 @@ export default function HeroSection() {
           ))}
         </div>
 
-        {/* UNIFIED WebGL2 ENGINE: Large crisp fast-swirling Thinker glyphs that literally converge into Rodin's Thinker on scroll! */}
-        <div className="absolute inset-0 z-[12]">
+        {/* WebGL2 3D Sculpted Floating Glyphs -> Convergence -> Lightbulb Explosion Dissolve */}
+        <div className="absolute inset-0 z-[11] pointer-events-none">
           <HeroThinkerWebGL
             scrollProgressRef={scrollProgressRef}
             mouseParallaxRef={mouseParallaxRef}
             imageSrc="/Thinkerr.jpeg"
             cellSize={6.5}
+          />
+        </div>
+
+        {/* 100% EXACT ORIGINAL Canvas2D Rodin's Thinker (pixel-for-pixel untouched ASCII design!) */}
+        <div
+          ref={originalThinkerWrapRef}
+          className="absolute inset-0 z-[13] opacity-0 pointer-events-none will-change-opacity"
+        >
+          <AsciiCanvas
+            imageSrc="/Thinkerr.jpeg"
+            cellSize={6.5}
+            alignCenter
+            scrollProgressRef={scrollProgressRef}
+            parallaxRef={mouseParallaxRef}
+            bulbAnchorRef={bulbAnchorRef}
+            className="w-full h-full"
           />
         </div>
 
@@ -380,7 +456,7 @@ export default function HeroSection() {
           </div>
         </div>
 
-        {/* Act 2: Editorial Manifesto + CTA flanking the assembled Thinker (pointer-events-none so Thinker stays 100% interactive!) */}
+        {/* Act 2: Editorial Manifesto + CTA flanking the exact original Thinker */}
         <div
           ref={act2BlockRef}
           className="absolute inset-x-0 bottom-0 z-[20] opacity-0 pointer-events-none"

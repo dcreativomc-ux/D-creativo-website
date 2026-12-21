@@ -476,17 +476,11 @@ export default function FooterSection() {
         </div>
       </div>
 
-      {/* Bottom Particle Ocean Basin (D-CREATIVO monumental wordmark moved to Hero) */}
+      {/* Bottom Particle Ocean Basin (clean open stage, D-CREATIVO wordmark moved to Hero) */}
       <div
         aria-hidden="true"
-        className="relative z-[16] w-full h-[210px] sm:h-[250px] md:h-[285px] pointer-events-none select-none flex items-end justify-center pb-5"
-      >
-        <div className="pointer-events-none px-4 py-1.5 bg-[#141314]/80 border border-white/15 backdrop-blur-sm">
-          <span className="font-mono text-[10px] tracking-[0.22em] uppercase text-[#e6d4be]/90">
-            {lang === "es" ? "↓ DESLIZA PARA AGITAR EL OCÉANO ↓" : "↓ SCROLL TO STIR THE OCEAN ↓"}
-          </span>
-        </div>
-      </div>
+        className="relative z-10 w-full h-[210px] sm:h-[250px] md:h-[285px] pointer-events-none select-none"
+      />
     </footer>
   );
 }

@@ -397,8 +397,8 @@ export default function FooterParticleOcean({
       const ny = e.clientY - rect.top;
       if (nx >= 0 && nx <= rect.width && ny >= 0 && ny <= rect.height) {
         if (pointerX > -5000) {
-          pointerVx = Math.max(-1100, Math.min(1100, (nx - pointerX) * 32));
-          pointerVy = Math.max(-1100, Math.min(1100, (ny - pointerY) * 32));
+          pointerVx = Math.max(-1400, Math.min(1400, (nx - pointerX) * 38));
+          pointerVy = Math.max(-1400, Math.min(1400, (ny - pointerY) * 38));
         }
         pointerX = nx;
         pointerY = ny;
@@ -408,6 +408,13 @@ export default function FooterParticleOcean({
         pointerVx = 0;
         pointerVy = 0;
       }
+    };
+
+    const onPointerLeave = () => {
+      pointerX = -9999;
+      pointerY = -9999;
+      pointerVx = 0;
+      pointerVy = 0;
     };
 
     const onTouchStart = (e: TouchEvent) => {
@@ -430,6 +437,7 @@ export default function FooterParticleOcean({
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("wheel", onWheel, { passive: true });
     window.addEventListener("pointermove", onPointerMove, { passive: true });
+    document.addEventListener("pointerleave", onPointerLeave, { passive: true });
     window.addEventListener("touchstart", onTouchStart, { passive: true });
     window.addEventListener("touchmove", onTouchMove, { passive: true });
     window.addEventListener("touchend", onTouchEnd, { passive: true });
@@ -450,10 +458,13 @@ export default function FooterParticleOcean({
       const tankHeight = Math.max(160, h - visibleCeilingY);
 
       const ptrActive = pointerX > -5000;
-      const ptrRadius = 105;
-      const ptrRadius2 = ptrRadius * ptrRadius;
+      const ptrSpeed = ptrActive ? Math.hypot(pointerVx, pointerVy) : 0;
+      // Physical hand-in-water hover cavity radius (expands dynamically when sweeping fast!)
+      const ptrCavityRadius = Math.min(122, 82 + ptrSpeed * 0.035);
+      const ptrSplashRadius = ptrCavityRadius + 52;
+      const ptrSplashRadius2 = ptrSplashRadius * ptrSplashRadius;
 
-      // 1. Apply Gravity, Living Random Ocean Waves, Transient Scroll Wave Bursts & Cursor Paddle
+      // 1. Apply Gravity, Living Random Ocean Waves, Transient Scroll Wave Bursts & Water-Parting Cursor Lift
       for (let i = 0; i < N; i++) {
         const r = radius[i];
         const xNorm = px[i] / Math.max(1, w);
@@ -464,30 +475,32 @@ export default function FooterParticleOcean({
         let ax = 0;
         let ay = GRAVITY;
 
-        // Continuous organic multi-frequency ocean waves so the water surface ALWAYS rolls & breathes like real liquid!
+        // Continuous gentle organic ocean waves so the water surface ALWAYS rolls naturally
         if (inOcean > 0.01) {
-          const swell1 = Math.sin(xNorm * 6.8 + elapsed * 2.1);
-          const swell2 = Math.cos(xNorm * 11.4 - elapsed * 1.65 + waveSeed[i] * 0.25);
-          const chop = Math.sin(xNorm * 19.0 + elapsed * 3.4 + waveSeed[i]);
+          const swell1 = Math.sin(xNorm * 6.5 + elapsed * 1.9);
+          const swell2 = Math.cos(xNorm * 11.0 - elapsed * 1.5 + waveSeed[i] * 0.25);
+          const chop = Math.sin(xNorm * 17.5 + elapsed * 3.0 + waveSeed[i]);
 
-          // Lateral slosh currents + vertical buoyant crest lifting
-          ax += (swell1 * 210 + swell2 * 140) * inOcean;
-          ay += (swell1 * 240 + chop * 160) * inOcean;
-          vAngle[i] += swell1 * 0.65 * dt * inOcean;
+          ax += (swell1 * 185 + swell2 * 125) * inOcean;
+          ay += (swell1 * 210 + chop * 145) * inOcean;
+          vAngle[i] += swell1 * 0.55 * dt * inOcean;
         }
 
-        // Wild transient scroll agitation: launches randomized multi-crest waves skyward that arc naturally under gravity & bounce off the top screen ceiling!
-        if (kickNow > 0.02 && depthInTank > 0.32) {
-          // Localized random wave lobes across screen width so different sections surge to different heights like choppy ocean waves!
+        // Wild transient scroll agitation: launches randomized multi-crest waves skyward that arc under gravity & bounce off top ceiling!
+        if (kickNow > 0.02 && depthInTank > 0.30) {
           const lobe1 = Math.sin(xNorm * Math.PI * 3.2 + randomWaveClock * 1.7);
           const lobe2 = Math.cos(xNorm * Math.PI * 5.7 - randomWaveClock * 2.3 + waveSeed[i] * 0.5);
           const chaos = 0.35 + Math.max(0, lobe1 * 0.55 + lobe2 * 0.45) + Math.abs(Math.sin(waveSeed[i] + randomWaveClock)) * 0.55;
 
-          // Strong transient upward launch ONLY from the lower/mid ocean (never pins particles near the roof!)
-          const launchStrength = kickNow * (460 + chaos * 780) * depthInTank;
+          const launchStrength = kickNow * (480 + chaos * 800) * depthInTank;
           vy[i] -= launchStrength;
-          vx[i] += (Math.cos(xNorm * Math.PI * 4.0 + randomWaveClock) * 340 + (Math.sin(waveSeed[i] * 3.1 + randomWaveClock) * 260)) * kickNow * waveKickDir * depthInTank;
-          vAngle[i] += (Math.sin(waveSeed[i] + randomWaveClock) * 9.5) * kickNow;
+          vx[i] +=
+            (Math.cos(xNorm * Math.PI * 4.0 + randomWaveClock) * 340 +
+              Math.sin(waveSeed[i] * 3.1 + randomWaveClock) * 260) *
+            kickNow *
+            waveKickDir *
+            depthInTank;
+          vAngle[i] += Math.sin(waveSeed[i] + randomWaveClock) * 9.5 * kickNow;
         }
 
         // Splash impulse from pressing D keycap
@@ -503,17 +516,25 @@ export default function FooterParticleOcean({
           }
         }
 
-        // Interactive cursor wake paddle
+        // INTELLIGENT WATER-PARTING HOVER: cursor makes clean empty space & scoops/splashes particles UPWARD like water!
         if (ptrActive) {
           const dxm = px[i] - pointerX;
           const dym = py[i] - pointerY;
           const d2 = dxm * dxm + dym * dym;
-          if (d2 < ptrRadius2 && d2 > 0.001) {
+          if (d2 < ptrSplashRadius2 && d2 > 0.001) {
             const dist = Math.sqrt(d2);
-            const factor = 1 - dist / ptrRadius;
-            vx[i] += (pointerVx * 0.42 + (dxm / dist) * 380) * factor * dt * 10;
-            vy[i] += (pointerVy * 0.42 + (dym / dist) * 380) * factor * dt * 10;
-            vAngle[i] += factor * 0.55 * (pointerVx >= 0 ? 1 : -1);
+            const nx = dxm / dist;
+            const ny = dym / dist;
+            const prox = 1 - dist / ptrSplashRadius;
+            // Upward hydraulic fountain lift + sideways parting wake (stronger when sweeping, still lively on gentle hover!)
+            const speedBoost = 1 + Math.min(2.2, ptrSpeed / 360);
+            const liftUp = (420 + 540 * prox) * speedBoost * prox * dt * 7.5;
+            const pushSide = (360 + Math.abs(pointerVx) * 0.55) * prox * dt * 7.5;
+
+            vx[i] += nx * pushSide + pointerVx * 0.24 * prox * dt * 7;
+            // Bias strongly UPWARD so hovering scoops water particles up into the air before gravity drops them back into empty gaps!
+            vy[i] += Math.min(-liftUp * 0.45, ny * pushSide - liftUp) + pointerVy * 0.16 * prox * dt * 6;
+            vAngle[i] += (nx >= 0 ? 1 : -1) * prox * 1.15 * speedBoost;
           }
         }
 
@@ -603,13 +624,20 @@ export default function FooterParticleOcean({
                       const vn = rvx * nx + rvy * ny;
 
                       if (vn < 0) {
-                        // Crisp bouncy liquid/granular collision transfer
+                        // Crisp bouncy liquid/granular collision + intelligent rolling slide into open gaps!
                         const restitution = 0.34;
                         const imp = -(1 + restitution) * vn * 0.5;
                         vx[i] -= imp * nx;
                         vy[i] -= imp * ny;
                         vx[j] += imp * nx;
                         vy[j] += imp * ny;
+
+                        // Natural rolling slide when stacked vertically so falling particles intelligently fill nearby gaps
+                        if (Math.abs(ny) > 0.65 && Math.abs(nx) < 0.35) {
+                          const rollDir = nx >= 0 ? -1 : 1;
+                          vx[i] += rollDir * 14;
+                          vx[j] -= rollDir * 14;
+                        }
 
                         // Gentle tangential spin on collision
                         const vt = rvx * -ny + rvy * nx;
@@ -620,6 +648,26 @@ export default function FooterParticleOcean({
                   }
                 }
                 j = cellNext[j];
+              }
+            }
+          }
+
+          // Hard physical cursor exclusion cavity: mouse literally parts the water & holds clean space open!
+          if (ptrActive) {
+            const dxp = px[i] - pointerX;
+            const dyp = py[i] - pointerY;
+            const minCursorDist = ptrCavityRadius + ri;
+            const pd2 = dxp * dxp + dyp * dyp;
+            if (pd2 < minCursorDist * minCursorDist && pd2 > 0.0001) {
+              const pd = Math.sqrt(pd2);
+              const pnx = dxp / pd;
+              const pny = dyp / pd;
+              const pushOut = minCursorDist - pd;
+              px[i] += pnx * pushOut;
+              py[i] += pny * pushOut;
+              if (doVelImpulse) {
+                vx[i] += pnx * 180;
+                vy[i] += Math.min(-220, pny * 240 - 160);
               }
             }
           }
@@ -773,6 +821,7 @@ export default function FooterParticleOcean({
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("pointermove", onPointerMove);
+      document.removeEventListener("pointerleave", onPointerLeave);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("touchend", onTouchEnd);

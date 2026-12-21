@@ -10,83 +10,6 @@ import { useLanguage } from "@/context/LanguageContext";
 import { SERVICES } from "@/data/services";
 import { getLocalizedService } from "@/data/services-i18n";
 
-const FLAG_GLYPHS = ["❖", "✦", "✱", "✧", "⚹", "◇", "•", "+"];
-
-/** Tasteful, ultra-dense Thinker/Hands ASCII flag texture behind ES (Mexico) or EN (USA) */
-function AsciiFlagBackdrop({ lang }: { lang: "es" | "en" }) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = 36;
-    const h = 28;
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    ctx.scale(dpr, dpr);
-
-    const cell = 3.8;
-    const cols = Math.ceil(w / cell);
-    const rows = Math.ceil(h / cell);
-    let raf = 0;
-    const start = performance.now();
-
-    const draw = (now: number) => {
-      const t = (now - start) * 0.002;
-      ctx.clearRect(0, 0, w, h);
-      ctx.font = "900 5.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const x = c * cell + cell * 0.5;
-          const y = r * cell + cell * 0.5;
-          const nx = x / w;
-          const ny = y / h;
-
-          let color = "#ffffff";
-          if (lang === "es") {
-            // Crisp Mexico vertical tricolor
-            color = nx < 0.34 ? "#008c45" : nx > 0.66 ? "#d62828" : "#ffffff";
-          } else {
-            // Crisp USA canton + stripes
-            if (nx < 0.45 && ny < 0.54) {
-              color = "#1d4ed8";
-            } else {
-              color = r % 2 === 0 ? "#dc2626" : "#ffffff";
-            }
-          }
-
-          const gIdx =
-            (r * 5 + c * 9 + (Math.sin(t + r * 0.8 + c * 0.5) > 0.92 ? 1 : 0)) %
-            FLAG_GLYPHS.length;
-          ctx.fillStyle = color;
-          ctx.globalAlpha = 1;
-          ctx.fillText(FLAG_GLYPHS[gIdx], x, y);
-        }
-      }
-      ctx.globalAlpha = 1;
-      raf = requestAnimationFrame(draw);
-    };
-
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
-  }, [lang]);
-
-  return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 size-full block"
-    />
-  );
-}
-
 interface NavItem {
   label: { es: string; en: string };
   href: string;
@@ -107,10 +30,10 @@ export default function Header() {
   const pathname = usePathname();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isOverLightBg, setIsOverLightBg] = useState(false);
-  const [isAtFooter, setIsAtFooter] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [hoveredNavIdx, setHoveredNavIdx] = useState<number | null>(null);
-  const [langSparkKey, setLangSparkKey] = useState(0);
+  const hoverResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const headerPushRef = useRef<HTMLDivElement | null>(null);
   const [squareSparkKey, setSquareSparkKey] = useState(0);
   const [indicatorY, setIndicatorY] = useState<number>(0);
   const [indicatorSpin, setIndicatorSpin] = useState<number>(0);
@@ -185,33 +108,96 @@ export default function Header() {
     }
   }, [targetNavIdx, isMenuOpen, pathname, hoveredNavIdx, hoveredSubSlug]);
 
+  const cancelHoverReset = () => {
+    if (hoverResetTimerRef.current) {
+      clearTimeout(hoverResetTimerRef.current);
+      hoverResetTimerRef.current = null;
+    }
+  };
+
+  const scheduleHoverReset = () => {
+    cancelHoverReset();
+    hoverResetTimerRef.current = setTimeout(() => {
+      setHoveredNavIdx(null);
+      setHoveredSubSlug(null);
+    }, 180);
+  };
+
   useEffect(() => {
-    const handleScroll = () => {
+    return () => cancelHoverReset();
+  }, []);
+
+  useEffect(() => {
+    let rafId: number | null = null;
+
+    const applyHeaderState = () => {
+      rafId = null;
       const y = window.scrollY;
       setIsScrolled(y > 20);
 
-      const isLightTop = pathname === "/contacto" || pathname === "/servicios";
+      const isLightTop =
+        pathname === "/contacto" ||
+        pathname === "/servicios" ||
+        pathname === "/portafolio";
       const isServiceDetail = pathname.startsWith("/servicios/") && pathname !== "/servicios";
-      const footerEl = document.querySelector("footer");
-      const footerTop = footerEl?.getBoundingClientRect().top ?? Infinity;
-      const touchingFooter = footerTop <= 110;
-      setIsAtFooter(touchingFooter);
+      const footerBoundary =
+        document.querySelector("[data-footer-boundary]") ??
+        document.querySelector("footer");
+      const footerTop = footerBoundary?.getBoundingClientRect().top ?? Infinity;
+
+      // Exact physical push: footer edge literally collides with the bottom of the navbar and pushes it up 1:1
+      if (headerPushRef.current) {
+        if (isMenuOpen) {
+          headerPushRef.current.style.transform = "translate3d(0, 0, 0)";
+        } else {
+          const vw = window.innerWidth;
+          const topGap = vw >= 768 ? 20 : vw >= 640 ? 16 : 12;
+          const barHeight = vw >= 768 ? 66 : 62;
+          const restBottom = topGap + barHeight;
+          const pushY = Math.max(0, Math.min(restBottom + 24, restBottom - footerTop));
+          headerPushRef.current.style.transform =
+            pushY > 0 ? `translate3d(0, -${pushY.toFixed(1)}px, 0)` : "translate3d(0, 0, 0)";
+        }
+      }
+
       const nearFooter =
         document.documentElement.scrollHeight - (y + window.innerHeight) < 520;
+
+      // Support light sections embedded in dark pages (e.g. Portfolio section on Home)
+      const lightSections = document.querySelectorAll("[data-light-section]");
+      let overLightSection = false;
+      for (let i = 0; i < lightSections.length; i++) {
+        const rect = lightSections[i].getBoundingClientRect();
+        if (rect.top <= 72 && rect.bottom >= 72) {
+          overLightSection = true;
+          break;
+        }
+      }
 
       if (isLightTop) {
         setIsOverLightBg(!nearFooter);
       } else if (isServiceDetail) {
         setIsOverLightBg(y > window.innerHeight * 0.92 && !nearFooter);
       } else {
-        setIsOverLightBg(false);
+        setIsOverLightBg(overLightSection);
+      }
+    };
+
+    const handleScroll = () => {
+      if (rafId === null) {
+        rafId = requestAnimationFrame(applyHeaderState);
       }
     };
 
     window.addEventListener("scroll", handleScroll, { passive: true });
-    handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, [pathname]);
+    window.addEventListener("resize", handleScroll, { passive: true });
+    applyHeaderState();
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", handleScroll);
+    };
+  }, [pathname, isMenuOpen]);
 
   // Close menu on route change or Escape key
   useEffect(() => {
@@ -269,7 +255,7 @@ export default function Header() {
       <header
         ref={headerRef}
         className={`fixed top-3 sm:top-4 md:top-5 left-0 right-0 z-50 pointer-events-none transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          isLoading || (isAtFooter && !isMenuOpen)
+          isLoading
             ? "-translate-y-[150%] opacity-0"
             : "translate-y-0 opacity-100"
         }`}
@@ -278,6 +264,8 @@ export default function Header() {
           paddingRight: "clamp(12px, 1.8vw, 24px)",
         }}
       >
+        {/* Physical push wrapper driven directly on scroll (zero re-renders, 60fps) */}
+        <div ref={headerPushRef} className="will-change-transform">
         {/* Main Top Bar (dead-center MENU + on desktop via absolute centering) */}
         <div
           className={`relative w-full h-[62px] md:h-[66px] flex items-center justify-between pointer-events-auto transition-all duration-300 ease-out ${
@@ -348,56 +336,29 @@ export default function Header() {
 
           {/* Right: Language Toggle + Mobile Hamburger Menu OR Desktop CTA Button */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Sleek sliding sharp 90° ES / EN toggle with Thinker ASCII sparks on switch */}
+            {/* Minimal Tactile 3D ES / EN Toggle (pure D-CREATIVO palette, 90° corners) */}
             <div
               role="group"
               aria-label={lang === "es" ? "Selector de idioma" : "Language switcher"}
-              className={`relative grid grid-cols-2 w-[76px] h-[34px] items-center font-mono text-[11px] font-bold tracking-[0.12em] uppercase transition-colors duration-300 ${
-                useLightBar ? "bg-black/6 text-[#141314]" : "bg-white/8 text-[#eeeeee]"
+              className={`relative grid grid-cols-2 w-[78px] h-[34px] items-center overflow-hidden border font-mono text-[11px] font-bold tracking-[0.12em] uppercase transition-colors duration-300 ${
+                useLightBar
+                  ? "border-black/15 bg-[#e6e3da] text-[#141314] shadow-[inset_0_2px_5px_rgba(0,0,0,0.16),inset_0_-1px_0_rgba(255,255,255,0.85)]"
+                  : "border-white/15 bg-[#100f10] text-[#eeeeee] shadow-[inset_0_2px_6px_rgba(0,0,0,0.75),inset_0_-1px_0_rgba(255,255,255,0.1)]"
               }`}
             >
-              {/* Sliding active block with vibrant Thinker ASCII flag backdrop */}
+              {/* Tactile 3D Sliding Thumb (spring glide) */}
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-[3px] left-[3px] w-[calc(50%-3px)] overflow-hidden bg-[#141314] transition-transform duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                className={`pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] w-[calc(50%-3px)] transition-transform duration-500 ease-[cubic-bezier(0.34,1.35,0.64,1)] will-change-transform ${
+                  useLightBar
+                    ? "bg-gradient-to-b from-[#2a292a] to-[#141314] border border-white/15 shadow-[0_3px_7px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.2)]"
+                    : "bg-gradient-to-b from-[#efe1ce] to-[#d8c0a2] border border-white/40 shadow-[0_3px_8px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.65)]"
+                }`}
                 style={{
                   transform: lang === "es" ? "translate3d(0, 0, 0)" : "translate3d(100%, 0, 0)",
                 }}
-              >
-                <AsciiFlagBackdrop lang={lang} />
-                <span className="absolute inset-0 bg-black/15" />
-              </span>
-              {/* Coqueto ASCII spark burst on language switch */}
-              {langSparkKey > 0 && (
-                <span
-                  key={langSparkKey}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-20"
-                >
-                  {[
-                    { char: "✦", x: -16, y: -14 },
-                    { char: "·", x: 18, y: -16 },
-                    { char: "+", x: -20, y: 8 },
-                    { char: "❖", x: 20, y: 10 },
-                    { char: "✧", x: 0, y: -20 },
-                  ].map((sp, spIdx) => (
-                    <span
-                      key={spIdx}
-                      className={`absolute left-1/2 top-1/2 font-mono text-[9px] leading-none animate-landing-spark ${
-                        useLightBar ? "text-[#141314]" : "text-[#e6d4be]"
-                      }`}
-                      style={
-                        {
-                          "--sx": `${sp.x}px`,
-                          "--sy": `${sp.y}px`,
-                        } as React.CSSProperties
-                      }
-                    >
-                      {sp.char}
-                    </span>
-                  ))}
-                </span>
-              )}
+              />
+
               {(["es", "en"] as const).map((code) => {
                 const isActive = lang === code;
                 return (
@@ -407,14 +368,17 @@ export default function Header() {
                     onClick={() => {
                       if (lang !== code) {
                         setLang(code);
-                        setLangSparkKey((k) => k + 1);
                       }
                     }}
                     aria-pressed={isActive}
                     className={`relative z-10 h-full leading-none transition-colors duration-300 cursor-pointer ${
                       isActive
-                        ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
-                        : "opacity-65 hover:opacity-100"
+                        ? useLightBar
+                          ? "text-[#e6d4be]"
+                          : "text-[#141314]"
+                        : useLightBar
+                          ? "text-[#141314]/65 hover:text-[#141314]"
+                          : "text-white/60 hover:text-white"
                     }`}
                   >
                     {code.toUpperCase()}
@@ -489,28 +453,38 @@ export default function Header() {
           </div>
         </div>
 
-        {/* Expandable Adaptive Mega Menu Panel (smooth open & close animation) */}
+        {/* Expandable Adaptive Mega Menu Panel (GPU shutter unfold on open & smooth retract on close) */}
         <div
-          className={`mt-2 w-full overflow-y-auto pointer-events-auto border backdrop-blur-2xl transition-[max-height,opacity,transform] duration-[550ms] ease-[cubic-bezier(0.22,1,0.36,1)] origin-top [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-            isMenuLight
-              ? "border-black/10 bg-[#f4f3ef]/95 text-[#141314] shadow-[0_28px_70px_rgba(0,0,0,0.12)]"
-              : "border-white/10 bg-[#1c1b1c]/95 text-[#eeeeee] shadow-[0_28px_70px_rgba(0,0,0,0.7)]"
-          } ${
+          className={`mt-2 w-full ${
             isMenuOpen
-              ? "max-h-[86vh] opacity-100 translate-y-0"
-              : "max-h-0 opacity-0 -translate-y-3 pointer-events-none border-transparent overflow-hidden"
+              ? "pointer-events-auto"
+              : "pointer-events-none"
           }`}
+          style={{
+            clipPath: isMenuOpen ? "inset(0% 0% 0% 0%)" : "inset(0% 0% 100% 0%)",
+            transform: isMenuOpen ? "translate3d(0, 0, 0)" : "translate3d(0, -18px, 0)",
+            visibility: isMenuOpen ? "visible" : "hidden",
+            transition: isMenuOpen
+              ? "clip-path 560ms cubic-bezier(0.22, 1, 0.36, 1), transform 560ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0ms linear 0ms"
+              : "clip-path 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0ms linear 520ms",
+            willChange: "clip-path, transform",
+          }}
           inert={!isMenuOpen}
         >
+          <div
+            className={`w-full max-h-[86vh] overflow-y-auto border backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+              isMenuLight
+                ? "border-black/10 bg-[#f4f3ef]/95 text-[#141314] shadow-[0_28px_70px_rgba(0,0,0,0.12)]"
+                : "border-white/10 bg-[#1c1b1c]/95 text-[#eeeeee] shadow-[0_28px_70px_rgba(0,0,0,0.7)]"
+            }`}
+          >
           <div className="grid grid-cols-1 gap-10 p-6 sm:p-10 lg:grid-cols-[1.25fr_0.9fr_1.35fr] lg:gap-12 lg:p-12">
             {/* Column 1: Primary Navigation */}
             <nav
               aria-label="Navegación principal"
               className="flex flex-col justify-between gap-3"
-              onMouseLeave={() => {
-                setHoveredNavIdx(null);
-                setHoveredSubSlug(null);
-              }}
+              onMouseEnter={cancelHoverReset}
+              onMouseLeave={scheduleHoverReset}
             >
               <ul ref={navListRef} className="relative flex flex-col space-y-2 sm:space-y-3 pl-11 sm:pl-14">
                 {/* Single sliding square indicator that travels, spins, shrinks, and emits ASCII sparks */}
@@ -564,8 +538,10 @@ export default function Header() {
                       style={{
                         transitionDelay: isMenuOpen ? `${70 + idx * 55}ms` : "0ms",
                       }}
-                      className={`transition-all duration-450 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                        isMenuOpen ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
+                      className={`transition-[opacity,transform] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                        isMenuOpen
+                          ? "duration-450 opacity-100 translate-y-0"
+                          : "duration-0 delay-500 opacity-100 translate-y-0"
                       }`}
                     >
                       <button
@@ -574,8 +550,12 @@ export default function Header() {
                         }}
                         type="button"
                         onClick={() => navigateTo(item.href, item.href === "/contacto")}
-                        onMouseEnter={() => setHoveredNavIdx(idx)}
-                        className={`group flex items-center text-left font-sans text-4xl sm:text-5xl lg:text-[68px] xl:text-[74px] font-medium tracking-tight leading-[1.02] uppercase transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
+                        onMouseEnter={() => {
+                          cancelHoverReset();
+                          setHoveredSubSlug(null);
+                          setHoveredNavIdx(idx);
+                        }}
+                        className={`group flex w-full items-center text-left font-sans text-4xl sm:text-5xl lg:text-[68px] xl:text-[74px] font-medium tracking-tight leading-[1.02] uppercase transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
                           isActive
                             ? isMenuLight
                               ? "text-[#141314] font-semibold translate-x-2"
@@ -604,11 +584,11 @@ export default function Header() {
                                   type="button"
                                   onClick={() => navigateTo(srvHref)}
                                   onMouseEnter={() => {
+                                    cancelHoverReset();
                                     setHoveredSubSlug(srv.slug);
                                     setHoveredNavIdx(null);
                                   }}
-                                  onMouseLeave={() => setHoveredSubSlug(null)}
-                                  className={`font-mono text-[11px] sm:text-xs tracking-[0.12em] uppercase transition-colors cursor-pointer text-left ${
+                                  className={`flex w-full items-center font-mono text-[11px] sm:text-xs tracking-[0.12em] uppercase transition-colors cursor-pointer text-left py-0.5 ${
                                     isCurrentSrv
                                       ? isMenuLight
                                         ? "text-[#141314] font-bold"
@@ -757,6 +737,8 @@ export default function Header() {
               </button>
             </div>
           </div>
+          </div>
+        </div>
         </div>
       </header>
     </>

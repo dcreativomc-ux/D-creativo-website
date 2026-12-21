@@ -1,0 +1,1219 @@
+"use client";
+
+import React, { useEffect, useRef } from "react";
+import { usePreloader } from "@/context/PreloaderContext";
+import { useColorPalette } from "@/context/ColorPaletteContext";
+
+interface HeroThinkerWebGLProps {
+  /** 0.0 -> 1.0 scroll progress across the Hero sticky runway */
+  scrollProgressRef: React.MutableRefObject<number>;
+  /** Smoothed normalized pointer (-1..1) for real 3D camera depth parallax */
+  mouseParallaxRef: React.MutableRefObject<{ x: number; y: number }>;
+  imageSrc?: string;
+  cellSize?: number;
+  className?: string;
+}
+
+interface ColorRGB {
+  r: number;
+  g: number;
+  b: number;
+}
+
+interface RippleWave {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  speed: number;
+  toColor: ColorRGB;
+}
+
+interface MatrixStream {
+  col: number;
+  y: number;
+  speed: number;
+  length: number;
+}
+
+interface BulbSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  glyphIdx: number;
+  heat: number;
+  onFloor: boolean;
+}
+
+// Warm ivory & pure white D-CREATIVO palette
+const COLOR_PALETTE: ColorRGB[] = [
+  { r: 230, g: 212, b: 190 }, // #e6d4be
+  { r: 255, g: 255, b: 255 }, // #ffffff
+];
+
+// Exact Thinker ASCII density symbols (preserved 1:1)
+const DENSITY_CHARS = [
+  " ", "·", "•", "⚹", "+", "✱", "◇", "❖", "✦", "✱", "✧", "❖", "⚹",
+];
+
+// Exact Matrix & particle storm glyphs (same elements that compose the Thinker!)
+const STORM_GLYPHS = [
+  "✦", "✱", "✧", "❖", "◇", "⚹", "+", "▪", "◆", "•", "·", "*", "×", "÷", "¤", "▰", "▱",
+];
+
+const EMBED_WORD = "D-CREATIVO";
+
+// Build unique glyph atlas list so every single Thinker, Matrix, Storm, and Pedestal character renders in 1 GPU draw call
+const ATLAS_CHARS: string[] = Array.from(
+  new Set([
+    ...DENSITY_CHARS.filter((c) => c !== " "),
+    ...STORM_GLYPHS,
+    ...Array.from(EMBED_WORD),
+  ])
+);
+const CHAR_TO_ATLAS = new Map<string, number>();
+ATLAS_CHARS.forEach((ch, idx) => CHAR_TO_ATLAS.set(ch, idx));
+
+const STORM_ATLAS_INDICES = STORM_GLYPHS.map((ch) => CHAR_TO_ATLAS.get(ch) ?? 0);
+const EMBED_ATLAS_INDICES = Array.from(EMBED_WORD).map((ch) => CHAR_TO_ATLAS.get(ch) ?? 0);
+
+const ATLAS_COLS = 8;
+const ATLAS_ROWS = Math.ceil(ATLAS_CHARS.length / ATLAS_COLS);
+
+const VERTEX_SHADER = `#version 300 es
+precision highp float;
+
+// Unit quad (-0.5..0.5)
+layout(location = 0) in vec2 aQuad;
+// Per-instance: x=posX(px), y=posY(px), z=size(px), w=angle(rad)
+layout(location = 1) in vec4 aInstPos;
+// Per-instance: x=r(0..1), y=g(0..1), z=b(0..1), w=alpha(0..1)
+layout(location = 2) in vec4 aInstCol;
+// Per-instance: x=atlasIndex
+layout(location = 3) in float aGlyphIdx;
+
+uniform vec2 uResolution;
+uniform vec2 uAtlasGrid; // (cols, rows)
+
+out vec2 vUv;
+out vec4 vColor;
+
+void main() {
+  float c = cos(aInstPos.w);
+  float s = sin(aInstPos.w);
+  vec2 rot = vec2(
+    aQuad.x * c - aQuad.y * s,
+    aQuad.x * s + aQuad.y * c
+  );
+
+  vec2 pxPos = aInstPos.xy + rot * aInstPos.z;
+  vec2 ndc = (pxPos / max(uResolution, vec2(1.0))) * 2.0 - 1.0;
+  ndc.y = -ndc.y;
+
+  gl_Position = vec4(ndc, 0.0, 1.0);
+
+  float idx = floor(aGlyphIdx + 0.5);
+  float col = mod(idx, uAtlasGrid.x);
+  float row = floor(idx / uAtlasGrid.x);
+  vec2 localUv = aQuad + 0.5; // 0..1
+  vUv = (vec2(col, row) + localUv) / uAtlasGrid;
+  vColor = aInstCol;
+}
+`;
+
+const FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+in vec4 vColor;
+
+uniform sampler2D uAtlas;
+
+out vec4 fragColor;
+
+void main() {
+  float mask = texture(uAtlas, vUv).a;
+  float alpha = mask * vColor.a;
+  if (alpha < 0.015) discard;
+  fragColor = vec4(vColor.rgb, alpha);
+}
+`;
+
+function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader | null {
+  const shader = gl.createShader(type);
+  if (!shader) return null;
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    console.warn("HeroThinkerWebGL shader error:", gl.getShaderInfoLog(shader));
+    gl.deleteShader(shader);
+    return null;
+  }
+  return shader;
+}
+
+function createGlyphAtlasCanvas(): HTMLCanvasElement {
+  const cellPx = 64;
+  const atlas = document.createElement("canvas");
+  atlas.width = ATLAS_COLS * cellPx;
+  atlas.height = ATLAS_ROWS * cellPx;
+  const ctx = atlas.getContext("2d");
+  if (!ctx) return atlas;
+
+  ctx.clearRect(0, 0, atlas.width, atlas.height);
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `700 ${Math.floor(cellPx * 0.72)}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+
+  for (let i = 0; i < ATLAS_CHARS.length; i++) {
+    const col = i % ATLAS_COLS;
+    const row = Math.floor(i / ATLAS_COLS);
+    const cx = col * cellPx + cellPx * 0.5;
+    const cy = row * cellPx + cellPx * 0.52;
+    ctx.fillText(ATLAS_CHARS[i], cx, cy);
+  }
+  return atlas;
+}
+
+function clamp01(v: number): number {
+  return v <= 0 ? 0 : v >= 1 ? 1 : v;
+}
+
+function smoothstep(e0: number, e1: number, x: number): number {
+  const t = clamp01((x - e0) / Math.max(0.0001, e1 - e0));
+  return t * t * (3 - 2 * t);
+}
+
+interface ThinkerParticle {
+  // Final exact Thinker ASCII target
+  origX: number;
+  origY: number;
+  col: number;
+  row: number;
+  baseGlyph: number;
+  currentGlyph: number;
+  stormGlyph: number;
+  brightness: number;
+  baseAlpha: number;
+  colorR: number;
+  colorG: number;
+  colorB: number;
+  glitchTimer: number;
+  isWordSlot: boolean;
+  wordIndex: number;
+  isBulb: boolean;
+  // Irregular 3D storm parameters (Act 1 -> morphs straight into Thinker!)
+  orbitRadius: number;
+  orbitAngle: number;
+  orbitSpeed: number;
+  orbitTilt: number;
+  zBase: number;         // depth -1 (far) .. +1 (near)
+  driftDirX: number;     // irregular velocity component
+  driftDirY: number;
+  driftFreq: number;
+  driftPhase: number;
+  stormSize: number;     // large bold crisp glyph size in Act 1
+  stormRotSpeed: number;
+  isOutlier: boolean;    // wild rebel particles darting outward in other directions
+  convergeDelay: number; // staggered magnetic assembly timing
+  exitAngle: number;
+  exitSpeed: number;
+}
+
+export default function HeroThinkerWebGL({
+  scrollProgressRef,
+  mouseParallaxRef,
+  imageSrc = "/Thinkerr.jpeg",
+  cellSize = 6.5,
+  className = "",
+}: HeroThinkerWebGLProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const { isLoading } = usePreloader();
+  const { colorMode, togglePalette } = useColorPalette();
+  const colorModeRef = useRef(colorMode);
+
+  useEffect(() => {
+    colorModeRef.current = colorMode;
+  }, [colorMode]);
+
+  useEffect(() => {
+    if (isLoading) return;
+
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
+
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let isInViewport = true;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        isInViewport = entries[0]?.isIntersecting ?? true;
+      },
+      { rootMargin: "180px" }
+    );
+    observer.observe(container);
+
+    // WebGL2 instanced glyph renderer (Canvas2D atlas fallback if unavailable)
+    const gl = canvas.getContext("webgl2", {
+      alpha: true,
+      antialias: false,
+      depth: false,
+      powerPreference: "high-performance",
+      premultipliedAlpha: true,
+    });
+    const ctx2d = !gl ? canvas.getContext("2d") : null;
+
+    const atlasCanvas = createGlyphAtlasCanvas();
+
+    let program: WebGLProgram | null = null;
+    let vao: WebGLVertexArrayObject | null = null;
+    let quadBuf: WebGLBuffer | null = null;
+    let instBuf: WebGLBuffer | null = null;
+    let atlasTex: WebGLTexture | null = null;
+    let uResLoc: WebGLUniformLocation | null = null;
+    let uAtlasGridLoc: WebGLUniformLocation | null = null;
+
+    const MAX_INSTANCES = 14000;
+    const STRIDE_FLOATS = 9; // 4 (pos/size/angle) + 4 (rgba) + 1 (glyphIdx)
+    const instData = new Float32Array(MAX_INSTANCES * STRIDE_FLOATS);
+
+    if (gl) {
+      const vs = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
+      const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+      if (vs && fs) {
+        program = gl.createProgram();
+        if (program) {
+          gl.attachShader(program, vs);
+          gl.attachShader(program, fs);
+          gl.linkProgram(program);
+          if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+            console.warn("HeroThinkerWebGL link error:", gl.getProgramInfoLog(program));
+            program = null;
+          }
+        }
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+      }
+
+      if (program) {
+        vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+
+        quadBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+        gl.bufferData(
+          gl.ARRAY_BUFFER,
+          new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]),
+          gl.STATIC_DRAW
+        );
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+        instBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, instData.byteLength, gl.DYNAMIC_DRAW);
+
+        const strideBytes = STRIDE_FLOATS * 4;
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, strideBytes, 0);
+        gl.vertexAttribDivisor(1, 1);
+
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 4, gl.FLOAT, false, strideBytes, 4 * 4);
+        gl.vertexAttribDivisor(2, 1);
+
+        gl.enableVertexAttribArray(3);
+        gl.vertexAttribPointer(3, 1, gl.FLOAT, false, strideBytes, 8 * 4);
+        gl.vertexAttribDivisor(3, 1);
+
+        gl.bindVertexArray(null);
+
+        atlasTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
+        gl.generateMipmap(gl.TEXTURE_2D);
+
+        uResLoc = gl.getUniformLocation(program, "uResolution");
+        uAtlasGridLoc = gl.getUniformLocation(program, "uAtlasGrid");
+
+        gl.enable(gl.BLEND);
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      }
+    }
+
+    // State for Thinker ASCII sculpture & interactivity (100% preserved)
+    let particles: ThinkerParticle[] = [];
+    let activeCellSize = cellSize;
+    let maxCols = 0;
+    let maxRows = 0;
+    let lastWidth = 0;
+    let lastHeight = 0;
+    let dpr = 1;
+
+    const activeWaves: RippleWave[] = [];
+    const matrixStreams: MatrixStream[] = [];
+    const activeSparks: BulbSpark[] = [];
+    let bodyGrid: Uint8Array | null = null;
+    let gridMeta = { cols: 0, rows: 0, cell: 1, destX: 0, destY: 0, floorY: 0 };
+    let appliedColorMode = colorModeRef.current;
+    let hasPendingColorWave = false;
+    let bulbGlowProgress = 0;
+    let bulbBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0, centerX: 0, centerY: 0, radius: 0 };
+
+    // Mouse tracking in container-local px for Thinker brush, bulb glow, and clicks
+    let mouseX = -1000;
+    let mouseY = -1000;
+    let smoothAssembly = 0;
+    let currentPxOffset = 0;
+    let currentPyOffset = 0;
+
+    const img = new Image();
+    img.src = imageSrc;
+    const offscreen = document.createElement("canvas");
+    const offCtx = offscreen.getContext("2d", { willReadFrequently: true });
+
+    const initMatrixStreams = (numCols: number) => {
+      matrixStreams.length = 0;
+      const count = Math.min(24, Math.floor(numCols * 0.28));
+      for (let i = 0; i < count; i++) {
+        matrixStreams.push({
+          col: Math.floor(Math.random() * numCols),
+          y: Math.random() * 80 - 40,
+          speed: 0.08 + Math.random() * 0.12,
+          length: 6 + Math.floor(Math.random() * 8),
+        });
+      }
+    };
+
+    const computePoints = (targetWidth: number, targetHeight: number) => {
+      if (!img.complete || img.naturalWidth === 0 || !offCtx) return;
+
+      // Reserve clean breathing room below the fixed navbar (top ~74px) and slight bottom margin
+      const topReserve = Math.max(66, Math.min(84, targetHeight * 0.09));
+      const bottomReserve = Math.max(12, Math.min(34, targetHeight * 0.03));
+      const availH = Math.max(160, targetHeight - topReserve - bottomReserve);
+      const availW = Math.min(targetWidth * 0.92, targetWidth >= 1024 ? 760 : 620);
+
+      const imgAspect = img.naturalWidth / img.naturalHeight;
+      let drawH = availH;
+      let drawW = drawH * imgAspect;
+      if (drawW > availW) {
+        drawW = availW;
+        drawH = drawW / imgAspect;
+      }
+
+      const destX = (targetWidth - drawW) * 0.5;
+      const destY = topReserve + (availH - drawH) * 0.5;
+
+      const minCols = 86;
+      const effCell = Math.min(cellSize, Math.max(3.1, drawW / minCols));
+      activeCellSize = effCell;
+
+      const cols = Math.floor(drawW / effCell);
+      const rows = Math.floor(drawH / effCell);
+      if (cols <= 0 || rows <= 0) return;
+      maxCols = cols;
+      maxRows = rows;
+
+      offscreen.width = cols;
+      offscreen.height = rows;
+      offCtx.clearRect(0, 0, cols, rows);
+      offCtx.drawImage(img, 0, 0, cols, rows);
+
+      const data = offCtx.getImageData(0, 0, cols, rows).data;
+      const baseCol = COLOR_PALETTE[colorModeRef.current];
+
+      // Embed D-CREATIVO on the stone pedestal base
+      const centerRow = Math.floor(rows * 0.88);
+      const centerCol = Math.floor(cols * 0.42);
+      const startCol = centerCol - Math.floor(EMBED_WORD.length / 2);
+      const endCol = startCol + EMBED_WORD.length - 1;
+
+      let bulbMinX = Infinity;
+      let bulbMaxX = -Infinity;
+      let bulbMinY = Infinity;
+      let bulbMaxY = -Infinity;
+
+      // Deterministic PRNG for clean organic storm distribution
+      let seed = 918273;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+
+      const nextParticles: ThinkerParticle[] = [];
+      const minDim = Math.min(targetWidth, targetHeight);
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const isWord = r === centerRow && c >= startCol && c <= endCol;
+          const isBulb = r / rows < 0.345 && c / cols >= 0.48 && c / cols <= 0.85;
+
+          const idx = (r * cols + c) * 4;
+          const alpha = data[idx + 3];
+          let brightness = (0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]) / 255;
+
+          if (!isWord) {
+            if (alpha < 20) continue;
+            if (brightness < (isBulb ? 0.012 : 0.028)) continue;
+          } else {
+            brightness = Math.max(0.24, brightness);
+          }
+
+          brightness = Math.min(1, Math.pow(brightness, 0.80) * 1.22);
+          const charIdx = Math.min(Math.floor(brightness * DENSITY_CHARS.length), DENSITY_CHARS.length - 1);
+          const baseChar = DENSITY_CHARS[charIdx] || "·";
+          const baseGlyph = CHAR_TO_ATLAS.get(baseChar === " " ? "·" : baseChar) ?? 0;
+
+          const posX = destX + c * effCell + effCell * 0.5;
+          const posY = destY + r * effCell + effCell * 0.5;
+
+          if (isBulb) {
+            if (posX < bulbMinX) bulbMinX = posX;
+            if (posX > bulbMaxX) bulbMaxX = posX;
+            if (posY < bulbMinY) bulbMinY = posY;
+            if (posY > bulbMaxY) bulbMaxY = posY;
+          }
+
+          // Irregular 3D storm parameters:
+          // ~78% swirl energetically in a turbulent central core, ~22% dart wildly out in different directions!
+          const isOutlier = rand() < 0.22;
+          const orbitAngle = rand() * Math.PI * 2;
+          const orbitRadius = isOutlier
+            ? minDim * (0.34 + rand() * 0.58)
+            : minDim * (0.04 + Math.pow(rand(), 0.72) * 0.38);
+
+          // Fast irregular speeds, alternating clockwise & counter-clockwise streams!
+          const dirSign = rand() < 0.38 ? -1 : 1;
+          const orbitSpeed = dirSign * (isOutlier ? 0.65 + rand() * 1.45 : 0.85 + rand() * 1.65);
+
+          const driftAngle = rand() * Math.PI * 2;
+          const driftMag = isOutlier ? 65 + rand() * 120 : 28 + rand() * 68;
+
+          // Larger bold crisp glyphs in Act 1 (11px -> 27px) that shrink right down to effCell when forming the Thinker!
+          const stormSize = isOutlier
+            ? (targetWidth >= 768 ? 10 : 8) + rand() * 14
+            : (targetWidth >= 768 ? 11 : 9) + Math.pow(rand(), 1.35) * 19;
+
+          const stormGlyph = STORM_ATLAS_INDICES[Math.floor(rand() * STORM_ATLAS_INDICES.length)];
+
+          // Bottom-up + core-inward convergence with lightbulb crowning cleanly
+          const heightNorm = 1 - r / Math.max(1, rows);
+          const convergeDelay = isBulb
+            ? 0.20 + rand() * 0.16
+            : Math.min(0.30, heightNorm * 0.18 + rand() * 0.12);
+
+          nextParticles.push({
+            origX: posX,
+            origY: posY,
+            col: c,
+            row: r,
+            baseGlyph,
+            currentGlyph: baseGlyph,
+            stormGlyph,
+            brightness,
+            baseAlpha: Math.min(1, Math.max(0.42, brightness * 1.32)),
+            colorR: baseCol.r,
+            colorG: baseCol.g,
+            colorB: baseCol.b,
+            glitchTimer: 0,
+            isWordSlot: isWord,
+            wordIndex: isWord ? c - startCol : -1,
+            isBulb,
+            orbitRadius,
+            orbitAngle,
+            orbitSpeed,
+            orbitTilt: 0.52 + rand() * 0.56,
+            zBase: rand() * 2 - 1, // -1 far .. +1 near
+            driftDirX: Math.cos(driftAngle) * driftMag,
+            driftDirY: Math.sin(driftAngle) * driftMag,
+            driftFreq: 0.9 + rand() * 1.9,
+            driftPhase: rand() * Math.PI * 2,
+            stormSize,
+            stormRotSpeed: (rand() - 0.5) * 3.8,
+            isOutlier,
+            convergeDelay,
+            exitAngle: Math.atan2(posY - (destY + drawH * 0.5), posX - (destX + drawW * 0.5)) + (rand() - 0.5) * 0.9,
+            exitSpeed: 120 + rand() * 240,
+          });
+        }
+      }
+
+      if (bulbMinX < Infinity) {
+        bulbBounds = {
+          minX: bulbMinX,
+          maxX: bulbMaxX,
+          minY: bulbMinY,
+          maxY: bulbMaxY,
+          centerX: (bulbMinX + bulbMaxX) * 0.5,
+          centerY: (bulbMinY + bulbMaxY) * 0.5,
+          radius: Math.max(bulbMaxX - bulbMinX, bulbMaxY - bulbMinY) * 0.58,
+        };
+      }
+
+      const solidGrid = new Uint8Array(cols * rows);
+      let maxBodyY = destY + rows * effCell - 4;
+      for (let i = 0; i < nextParticles.length; i++) {
+        const pt = nextParticles[i];
+        if (!pt.isBulb && pt.brightness > 0.14) {
+          solidGrid[pt.row * cols + pt.col] = 1;
+          if (pt.origY > maxBodyY) maxBodyY = pt.origY;
+        }
+      }
+      bodyGrid = solidGrid;
+      gridMeta = {
+        cols,
+        rows,
+        cell: effCell,
+        destX,
+        destY,
+        floorY: Math.min(targetHeight - 6, maxBodyY),
+      };
+
+      particles = nextParticles;
+      initMatrixStreams(cols);
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const rect = container.getBoundingClientRect();
+      mouseX = e.clientX - rect.left;
+      mouseY = e.clientY - rect.top;
+    };
+
+    const handleMouseLeave = () => {
+      mouseX = -1000;
+      mouseY = -1000;
+    };
+
+    const triggerWaveAt = (clientX: number, clientY: number) => {
+      const rect = container.getBoundingClientRect();
+      const clickX = Math.max(0, Math.min(rect.width, clientX - rect.left)) - currentPxOffset;
+      const clickY = Math.max(0, Math.min(rect.height, clientY - rect.top)) - currentPyOffset;
+
+      const nextColor = COLOR_PALETTE[(colorModeRef.current + 1) % COLOR_PALETTE.length];
+      togglePalette();
+
+      activeWaves.push({
+        x: clickX,
+        y: clickY,
+        radius: 0,
+        maxRadius: Math.hypot(rect.width, rect.height) * 1.35,
+        speed: 9.5,
+        toColor: nextColor,
+      });
+      hasPendingColorWave = true;
+
+      // Spawn lightbulb sparks with silhouette collision when clicking the Edison bulb
+      const clickedBulb =
+        bulbBounds.radius > 0 &&
+        (Math.hypot(clickX - bulbBounds.centerX, clickY - bulbBounds.centerY) <= bulbBounds.radius * 1.25 ||
+          (clickX >= bulbBounds.minX - 18 &&
+            clickX <= bulbBounds.maxX + 18 &&
+            clickY >= bulbBounds.minY - 24 &&
+            clickY <= bulbBounds.maxY + 18));
+
+      if (clickedBulb && particles.length > 0) {
+        const bulbPts = particles.filter((p) => p.isBulb && p.brightness > 0.18);
+        const spawnCount = Math.min(28, bulbPts.length);
+        for (let s = 0; s < spawnCount; s++) {
+          if (activeSparks.length >= 90) activeSparks.shift();
+          const src = bulbPts[Math.floor(Math.random() * bulbPts.length)];
+          const ang = Math.atan2(src.origY - bulbBounds.centerY, src.origX - bulbBounds.centerX);
+          const sp = 0.8 + Math.random() * 1.5;
+          activeSparks.push({
+            x: src.origX,
+            y: src.origY,
+            vx: Math.cos(ang) * sp + (Math.random() - 0.5) * 1.5,
+            vy: Math.sin(ang) * sp * 0.6 - Math.random() * 1.6,
+            glyphIdx: src.baseGlyph,
+            heat: 1.0,
+            onFloor: false,
+          });
+        }
+      }
+    };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (smoothAssembly < 0.7) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("button") || target?.closest("a")) return;
+      triggerWaveAt(e.clientX, e.clientY);
+    };
+
+    window.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    window.addEventListener("mouseleave", handleMouseLeave);
+
+    let rafId = 0;
+    const startTime = performance.now();
+    let smoothScroll = 0;
+
+    const render = (now: number) => {
+      rafId = requestAnimationFrame(render);
+      if (!isInViewport) return;
+
+      const rect = container.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetWidth = Math.floor(rect.width);
+      const targetHeight = Math.floor(rect.height);
+      if (targetWidth <= 1 || targetHeight <= 1) return;
+
+      if (targetWidth !== lastWidth || targetHeight !== lastHeight) {
+        lastWidth = targetWidth;
+        lastHeight = targetHeight;
+        canvas.width = Math.floor(targetWidth * dpr);
+        canvas.height = Math.floor(targetHeight * dpr);
+        canvas.style.width = `${targetWidth}px`;
+        canvas.style.height = `${targetHeight}px`;
+        if (gl) {
+          gl.viewport(0, 0, canvas.width, canvas.height);
+        } else if (ctx2d) {
+          ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        computePoints(targetWidth, targetHeight);
+      }
+
+      if (particles.length === 0 && img.complete && img.naturalWidth > 0) {
+        computePoints(targetWidth, targetHeight);
+      }
+      if (particles.length === 0) return;
+
+      // Smooth scroll progress (0..1 across Hero 420svh runway)
+      const rawScroll = scrollProgressRef.current;
+      smoothScroll += (rawScroll - smoothScroll) * 0.16;
+      if (Math.abs(rawScroll - smoothScroll) < 0.0004) smoothScroll = rawScroll;
+
+      // Timeline:
+      // 0.00 -> 0.08: Pure fast chaotic 3D glyph storm centered above D-CREATIVO
+      // 0.08 -> 0.44: THOSE EXACT GLYPHS converge, shrink, and assemble Rodin's Thinker!
+      // 0.44 -> 0.84: LONG DWELL ZONE — Thinker 100% locked, huge, vivid, fully interactive!
+      // 0.84 -> 1.00: Graceful upward dissolve as user transitions into the next section
+      const assembleT = smoothstep(0.07, 0.44, smoothScroll);
+      const exitT = smoothstep(0.84, 1.0, smoothScroll);
+      smoothAssembly = assembleT * (1 - exitT);
+
+      const elapsed = prefersReducedMotion ? 0 : (now - startTime) * 0.001;
+      const mp = mouseParallaxRef.current;
+
+      // Synced 3D foreground parallax when Thinker is formed
+      currentPxOffset = -mp.x * 20;
+      currentPyOffset = -mp.y * 13;
+
+      // Color mode external toggle (e.g. pressing D key)
+      if (appliedColorMode !== colorModeRef.current) {
+        if (!hasPendingColorWave) {
+          activeWaves.push({
+            x: targetWidth * 0.5,
+            y: targetHeight * 0.5,
+            radius: 0,
+            maxRadius: Math.hypot(targetWidth, targetHeight),
+            speed: 12,
+            toColor: COLOR_PALETTE[colorModeRef.current],
+          });
+        }
+        appliedColorMode = colorModeRef.current;
+        hasPendingColorWave = false;
+      }
+
+      // 1. Update click ripple shockwaves
+      for (let w = activeWaves.length - 1; w >= 0; w--) {
+        const wave = activeWaves[w];
+        wave.radius += wave.speed;
+        if (wave.radius > wave.maxRadius) {
+          for (let i = 0; i < particles.length; i++) {
+            particles[i].colorR = wave.toColor.r;
+            particles[i].colorG = wave.toColor.g;
+            particles[i].colorB = wave.toColor.b;
+          }
+          activeWaves.splice(w, 1);
+        }
+      }
+
+      // 2. Update Matrix rain streams
+      for (let s = 0; s < matrixStreams.length; s++) {
+        const stream = matrixStreams[s];
+        stream.y += stream.speed;
+        if (stream.y > maxRows + stream.length) {
+          stream.y = -Math.random() * 25;
+          stream.col = Math.floor(Math.random() * maxCols);
+          stream.speed = 0.08 + Math.random() * 0.12;
+          stream.length = 6 + Math.floor(Math.random() * 8);
+        }
+      }
+
+      const cycleTime = elapsed % 6.0;
+      const isWordActive = cycleTime < 3.4;
+
+      // Bulb hover detection (active once Thinker is formed)
+      let isHoveringBulb = false;
+      if (assembleT > 0.72 && exitT < 0.3 && mouseX >= 0 && mouseY >= 0 && bulbBounds.radius > 0) {
+        const adjX = mouseX - currentPxOffset;
+        const adjY = mouseY - currentPyOffset;
+        const distBulb = Math.hypot(adjX - bulbBounds.centerX, adjY - bulbBounds.centerY);
+        if (
+          distBulb <= bulbBounds.radius ||
+          (adjX >= bulbBounds.minX - 18 &&
+            adjX <= bulbBounds.maxX + 18 &&
+            adjY >= bulbBounds.minY - 24 &&
+            adjY <= bulbBounds.maxY + 16)
+        ) {
+          isHoveringBulb = true;
+        }
+      }
+
+      // Gentle warm golden pulse on the bulb right as the Thinker completes assembly
+      const autoBulbIgnition =
+        assembleT > 0.75 && assembleT < 0.99 && exitT < 0.1
+          ? Math.sin(((assembleT - 0.75) / 0.24) * Math.PI) * 0.72
+          : 0;
+      const targetBulbGlow = Math.max(isHoveringBulb ? 1.0 : 0.0, autoBulbIgnition);
+      bulbGlowProgress += (targetBulbGlow - bulbGlowProgress) * 0.12;
+
+      const hoverColor = COLOR_PALETTE[(colorModeRef.current + 1) % COLOR_PALETTE.length];
+      const mouseRadius = 108;
+      const waveWidth = 90;
+
+      // Storm center in Act 1 (upper-center so monumental D-CREATIVO sits cleanly below)
+      const stormCx = targetWidth * 0.5;
+      const stormCy = targetHeight * 0.40;
+
+      // 3D mouse camera rotation angles for storm depth
+      const camYaw = mp.x * 0.36;
+      const camPitch = -mp.y * 0.24;
+      const cosYaw = Math.cos(camYaw);
+      const sinYaw = Math.sin(camYaw);
+      const cosPitch = Math.cos(camPitch);
+      const sinPitch = Math.sin(camPitch);
+
+      const numPts = particles.length;
+      let instCount = 0;
+
+      // In Act 1 (pure storm), keep density crisp and readable (not a solid white blob!) by thinning inner micro-points slightly until scroll pulls them in
+      for (let i = 0; i < numPts && instCount < MAX_INSTANCES; i++) {
+        const pt = particles[i];
+
+        // Per-particle staggered convergence from storm -> exact Thinker coordinate
+        const span = Math.max(0.24, 1 - pt.convergeDelay);
+        const localRaw = (assembleT - pt.convergeDelay) / span;
+        const localClamped = localRaw <= 0 ? 0 : localRaw >= 1 ? 1 : localRaw;
+        // Quintic smooth ease for magnetic lock-in
+        const invL = 1 - localClamped;
+        const formT = 1 - invL * invL * invL * invL;
+        const stormWeight = 1 - formT;
+
+        // Compute fast, irregular 3D storm position only when stormWeight > 0.002
+        let stormX = pt.origX;
+        let stormY = pt.origY;
+        let stormDepthScale = 1;
+        let stormAlphaMul = 1;
+        let glyphAngle = 0;
+
+        if (stormWeight > 0.002) {
+          // Fast irregular 3D orbital + chaotic multi-directional currents
+          const ang = pt.orbitAngle + elapsed * pt.orbitSpeed;
+          const rMod = pt.orbitRadius * (1 + 0.18 * Math.sin(elapsed * pt.driftFreq + pt.driftPhase));
+
+          const sx = Math.cos(ang) * rMod + Math.sin(elapsed * pt.driftFreq + pt.driftPhase) * pt.driftDirX;
+          const sy = Math.sin(ang) * rMod * pt.orbitTilt + Math.cos(elapsed * pt.driftFreq * 0.85 + pt.driftPhase) * pt.driftDirY;
+          const sz = pt.zBase * 240 + Math.sin(ang * 1.3 + pt.driftPhase) * 110;
+
+          // Apply 3D camera yaw & pitch from mouse movement for genuine spatial parallax!
+          const rx1 = sx * cosYaw - sz * sinYaw;
+          const rz1 = sx * sinYaw + sz * cosYaw;
+          const ry2 = sy * cosPitch - rz1 * sinPitch;
+          const rz2 = sy * sinPitch + rz1 * cosPitch;
+
+          // True perspective depth projection
+          const camZ = 660;
+          const depthZ = Math.max(180, camZ - rz2);
+          const persp = camZ / depthZ;
+
+          stormX = stormCx + rx1 * persp - mp.x * 54 * persp;
+          stormY = stormCy + ry2 * persp - mp.y * 36 * persp;
+          stormDepthScale = Math.min(1.65, Math.max(0.42, persp));
+          glyphAngle = (pt.driftPhase + elapsed * pt.stormRotSpeed) * stormWeight;
+
+          // Keep Act 1 storm crisp, airy, and readable (~800 bold distinct flying glyphs with space between them),
+          // then reveal 100% of the Thinker's glyphs as they converge on scroll!
+          const stormSubset = i % 6 === 0 || (pt.isOutlier && i % 2 === 0);
+          const baseStormVis = stormSubset
+            ? (pt.isOutlier ? 0.68 : 0.88) * Math.min(1, 0.35 + stormDepthScale * 0.58)
+            : 0.0;
+          stormAlphaMul = baseStormVis * stormWeight + Math.min(1, formT * 1.35);
+        }
+
+        // Exact Thinker target position + subtle synchronized mouse parallax
+        let targetX = pt.origX + currentPxOffset;
+        let targetY = pt.origY + currentPyOffset;
+
+        let alpha = pt.baseAlpha;
+        let r = pt.colorR;
+        let g = pt.colorG;
+        let b = pt.colorB;
+        let glyphIdx = pt.baseGlyph;
+
+        // Apply Thinker interactive effects once mostly assembled
+        if (formT > 0.35) {
+          // Matrix rain stream highlight
+          for (let s = 0; s < matrixStreams.length; s++) {
+            const stream = matrixStreams[s];
+            if (stream.col === pt.col) {
+              const distY = pt.row - stream.y;
+              if (distY >= 0 && distY <= stream.length) {
+                if (distY < 1.4) {
+                  alpha = 1.0;
+                  glyphIdx = STORM_ATLAS_INDICES[Math.floor(Math.random() * STORM_ATLAS_INDICES.length)];
+                  r = Math.min(255, r + 80);
+                  g = Math.min(255, g + 80);
+                  b = Math.min(255, b + 80);
+                } else if (distY < 4) {
+                  alpha = Math.min(1, alpha + 0.3);
+                }
+                break;
+              }
+            }
+          }
+
+          // Subtle organic glyph mutation
+          if (pt.glitchTimer > 0) {
+            pt.glitchTimer--;
+            if (pt.glitchTimer === 0) pt.currentGlyph = pt.baseGlyph;
+          } else if (Math.random() < 0.0014) {
+            pt.currentGlyph = STORM_ATLAS_INDICES[Math.floor(Math.random() * STORM_ATLAS_INDICES.length)];
+            pt.glitchTimer = 10 + Math.floor(Math.random() * 18);
+          }
+          if (pt.glitchTimer > 0) glyphIdx = pt.currentGlyph;
+
+          // Embedded D-CREATIVO pedestal ASCII letters
+          if (pt.isWordSlot && pt.wordIndex >= 0) {
+            if (isWordActive) {
+              if (cycleTime < 0.35 || cycleTime > 3.0) {
+                glyphIdx =
+                  Math.random() > 0.4
+                    ? EMBED_ATLAS_INDICES[pt.wordIndex]
+                    : STORM_ATLAS_INDICES[Math.floor(Math.random() * STORM_ATLAS_INDICES.length)];
+              } else {
+                glyphIdx = EMBED_ATLAS_INDICES[pt.wordIndex];
+              }
+              alpha = 1.0;
+              r = 255;
+              g = 255;
+              b = 255;
+            } else {
+              alpha = 0.35;
+            }
+          }
+
+          // Click color shockwaves
+          for (let w = 0; w < activeWaves.length; w++) {
+            const wave = activeWaves[w];
+            const wdx = pt.origX - wave.x;
+            const wdy = pt.origY - wave.y;
+            const dist = Math.hypot(wdx, wdy);
+            const delta = dist - wave.radius;
+
+            if (dist <= wave.radius) {
+              r = wave.toColor.r;
+              g = wave.toColor.g;
+              b = wave.toColor.b;
+              pt.colorR = r;
+              pt.colorG = g;
+              pt.colorB = b;
+            }
+            if (Math.abs(delta) < waveWidth) {
+              const normDelta = delta / waveWidth;
+              const crestForce = Math.sin((1 - Math.abs(normDelta)) * Math.PI * 0.5);
+              const disp = crestForce * 6.5;
+              targetX += (wdx / (dist || 1)) * disp;
+              targetY += (wdy / (dist || 1)) * disp;
+
+              const blend = (normDelta + 1) * 0.5;
+              r = Math.round(pt.colorR * blend + wave.toColor.r * (1 - blend));
+              g = Math.round(pt.colorG * blend + wave.toColor.g * (1 - blend));
+              b = Math.round(pt.colorB * blend + wave.toColor.b * (1 - blend));
+              alpha = Math.min(1, alpha + crestForce * 0.45);
+            }
+          }
+
+          // Cursor hover brush (opposite palette color + subtle wave repulsion)
+          if (formT > 0.78 && mouseX >= 0 && mouseY >= 0) {
+            const dx = mouseX - targetX;
+            const dy = mouseY - targetY;
+            const dist = Math.hypot(dx, dy);
+            if (dist < mouseRadius) {
+              const hf = 1 - dist / mouseRadius;
+              alpha = Math.min(1, alpha + hf * 0.45);
+              targetX += (dx / (dist || 1)) * -4.2 * hf;
+              targetY += (dy / (dist || 1)) * -4.2 * hf;
+              const cb = Math.min(1, hf * 1.35);
+              r = Math.round(r * (1 - cb) + hoverColor.r * cb);
+              g = Math.round(g * (1 - cb) + hoverColor.g * cb);
+              b = Math.round(b * (1 - cb) + hoverColor.b * cb);
+            }
+          }
+
+          // Warm incandescent Edison bulb glow on hover & completion pulse
+          if (pt.isBulb && bulbGlowProgress > 0.002) {
+            const p = bulbGlowProgress * formT;
+            const br = pt.brightness;
+            let yR: number;
+            let yG: number;
+            let yB: number;
+
+            if (br > 0.60) {
+              const t = (br - 0.60) / 0.40;
+              yR = 255;
+              yG = Math.round(235 + t * 20);
+              yB = Math.round(75 + t * 95);
+            } else if (br > 0.25) {
+              const t = (br - 0.25) / 0.35;
+              yR = 255;
+              yG = Math.round(180 + t * 55);
+              yB = Math.round(15 + t * 60);
+            } else {
+              const t = Math.max(0, br / 0.25);
+              yR = Math.round(240 + t * 15);
+              yG = Math.round(140 + t * 40);
+              yB = Math.round(5 + t * 10);
+            }
+
+            r = Math.round(r * (1 - p) + yR * p);
+            g = Math.round(g * (1 - p) + yG * p);
+            b = Math.round(b * (1 - p) + yB * p);
+
+            if (br > 0.45) {
+              const shimmer = Math.sin(now * 0.008 + pt.row * 0.35 + pt.col * 0.2) * 0.05;
+              alpha = Math.min(1, alpha + p * 0.3 + shimmer);
+            } else {
+              alpha = Math.min(1, alpha + p * 0.18);
+            }
+          }
+        }
+
+        // Blend storm particle -> exact Thinker glyph (literally the SAME particle transforming!)
+        let px = stormX * stormWeight + targetX * formT;
+        let py = stormY * stormWeight + targetY * formT;
+
+        // Curved vortex arc during mid-convergence so the assembly feels alive & sweeping
+        if (stormWeight > 0.01 && formT > 0.01) {
+          const midArc = Math.sin(formT * Math.PI);
+          const arcSwirl = (pt.isOutlier ? 58 : 34) * midArc * (pt.orbitSpeed >= 0 ? 1 : -1);
+          const dx = targetX - stormX;
+          const dy = targetY - stormY;
+          const dLen = Math.hypot(dx, dy) + 1;
+          px += (-dy / dLen) * arcSwirl;
+          py += (dx / dLen) * arcSwirl;
+
+          // Brief warm ivory glint as each glyph snaps into the Thinker
+          if (localClamped > 0.72 && localClamped < 0.98) {
+            const flash = Math.sin(((localClamped - 0.72) / 0.26) * Math.PI);
+            r = Math.min(255, Math.round(r + (255 - r) * flash * 0.55));
+            g = Math.min(255, Math.round(g + (242 - g) * flash * 0.55));
+            b = Math.min(255, Math.round(b + (222 - b) * flash * 0.55));
+          }
+        }
+
+        // In storm phase, show bold storm glyph; during transition decode rapidly into Thinker glyph
+        if (stormWeight > 0.55) {
+          glyphIdx = pt.stormGlyph;
+          // Distinct crisp palette variation in the storm (warm ivory + pure white highlights)
+          if (pt.zBase > 0.25) {
+            r = 255;
+            g = 252;
+            b = 247;
+          } else {
+            r = 230;
+            g = 212;
+            b = 190;
+          }
+        } else if (stormWeight > 0.14) {
+          const decIdx = Math.abs(Math.floor(now * 0.02 + pt.col * 7 + pt.row * 13)) % STORM_ATLAS_INDICES.length;
+          glyphIdx = STORM_ATLAS_INDICES[decIdx];
+        }
+
+        // Size smoothly shrinks from large 3D storm symbol down to crisp, commanding Thinker ASCII cell
+        const finalCellRenderSize = activeCellSize * 1.24;
+        let size = pt.stormSize * stormDepthScale * stormWeight + finalCellRenderSize * formT;
+        let finalAlpha = stormWeight > 0.002 ? alpha * stormAlphaMul : alpha;
+
+        // Graceful upward scatter dissolve ONLY at the very end of the Hero runway (0.84 -> 1.00)
+        if (exitT > 0.001) {
+          const eEase = exitT * exitT;
+          px += Math.cos(pt.exitAngle) * pt.exitSpeed * eEase;
+          py += Math.sin(pt.exitAngle) * pt.exitSpeed * eEase - 140 * eEase;
+          size *= 1 + eEase * 0.55;
+          glyphAngle += eEase * pt.stormRotSpeed * 1.6;
+          finalAlpha *= Math.max(0, 1 - exitT * 1.15);
+        }
+
+        if (finalAlpha < 0.02) continue;
+
+        const o = instCount * STRIDE_FLOATS;
+        instData[o] = px;
+        instData[o + 1] = py;
+        instData[o + 2] = size;
+        instData[o + 3] = glyphAngle;
+        instData[o + 4] = r / 255;
+        instData[o + 5] = g / 255;
+        instData[o + 6] = b / 255;
+        instData[o + 7] = Math.min(1, finalAlpha);
+        instData[o + 8] = glyphIdx;
+        instCount++;
+      }
+
+      // 3. Simulate & append clickable lightbulb sparks with Thinker silhouette collision
+      if (activeSparks.length > 0) {
+        for (let s = activeSparks.length - 1; s >= 0; s--) {
+          const sp = activeSparks[s];
+          if (!sp.onFloor) {
+            sp.vy += 0.38;
+            sp.vx *= 0.985;
+            sp.x += sp.vx;
+            sp.y += sp.vy;
+
+            if (bodyGrid && gridMeta.cols > 0) {
+              const col = Math.floor((sp.x - gridMeta.destX) / gridMeta.cell);
+              const row = Math.floor((sp.y - gridMeta.destY) / gridMeta.cell);
+              if (col >= 1 && col < gridMeta.cols - 1 && row >= 0 && row < gridMeta.rows) {
+                if (bodyGrid[row * gridMeta.cols + col] === 1 && sp.vy > 0) {
+                  const leftSolid = bodyGrid[row * gridMeta.cols + (col - 1)] === 1 ? 1 : 0;
+                  const rightSolid = bodyGrid[row * gridMeta.cols + (col + 1)] === 1 ? 1 : 0;
+                  const slideDir =
+                    leftSolid > rightSolid ? 1 : rightSolid > leftSolid ? -1 : sp.vx >= 0 ? 1 : -1;
+                  sp.y -= gridMeta.cell * 0.45;
+                  sp.vy = -Math.abs(sp.vy) * 0.14;
+                  sp.vx = sp.vx * 0.45 + slideDir * (0.45 + Math.random() * 0.4);
+                  sp.heat = Math.max(0.45, sp.heat - 0.04);
+                }
+              }
+            }
+
+            if (sp.y >= gridMeta.floorY) {
+              sp.y = gridMeta.floorY;
+              sp.vy = -sp.vy * 0.06;
+              sp.vx *= 0.72;
+              if (Math.abs(sp.vy) < 0.8) {
+                sp.vy = 0;
+                sp.onFloor = true;
+              }
+            }
+          } else {
+            sp.x += sp.vx;
+            sp.vx *= 0.82;
+            sp.heat -= 0.016;
+          }
+
+          if (sp.heat <= 0) {
+            activeSparks.splice(s, 1);
+            continue;
+          }
+
+          if (instCount < MAX_INSTANCES) {
+            let sr = 255;
+            let sg = 238;
+            let sb = 100;
+            if (sp.heat <= 0.35) {
+              const t = sp.heat / 0.35;
+              sr = Math.round(160 + t * 95);
+              sg = Math.round(55 + t * 110);
+              sb = Math.round(20 + t * 25);
+            } else if (sp.heat <= 0.7) {
+              const t = (sp.heat - 0.35) / 0.35;
+              sr = 255;
+              sg = Math.round(165 + t * 73);
+              sb = Math.round(45 + t * 55);
+            }
+
+            const o = instCount * STRIDE_FLOATS;
+            instData[o] = sp.x + currentPxOffset;
+            instData[o + 1] = sp.y + currentPyOffset;
+            instData[o + 2] = activeCellSize * 1.35;
+            instData[o + 3] = 0;
+            instData[o + 4] = sr / 255;
+            instData[o + 5] = sg / 255;
+            instData[o + 6] = sb / 255;
+            instData[o + 7] = Math.min(1, sp.heat * 2.4) * (1 - exitT);
+            instData[o + 8] = sp.glyphIdx;
+            instCount++;
+          }
+        }
+      }
+
+      // 4. GPU single draw call!
+      if (gl && program && vao && instBuf && atlasTex) {
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        gl.useProgram(program);
+        gl.uniform2f(uResLoc, targetWidth, targetHeight);
+        gl.uniform2f(uAtlasGridLoc, ATLAS_COLS, ATLAS_ROWS);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, instData.subarray(0, instCount * STRIDE_FLOATS));
+
+        gl.bindVertexArray(vao);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);
+        gl.bindVertexArray(null);
+      } else if (ctx2d) {
+        ctx2d.clearRect(0, 0, targetWidth, targetHeight);
+        ctx2d.textAlign = "center";
+        ctx2d.textBaseline = "middle";
+        for (let i = 0; i < instCount; i++) {
+          const o = i * STRIDE_FLOATS;
+          const ch = ATLAS_CHARS[Math.round(instData[o + 8])] || "·";
+          ctx2d.fillStyle = `rgba(${Math.round(instData[o + 4] * 255)}, ${Math.round(instData[o + 5] * 255)}, ${Math.round(instData[o + 6] * 255)}, ${instData[o + 7]})`;
+          ctx2d.font = `600 ${Math.max(4, Math.round(instData[o + 2]))}px monospace`;
+          ctx2d.fillText(ch, instData[o], instData[o + 1]);
+        }
+      }
+    };
+
+    img.onload = () => {
+      const rect = container.getBoundingClientRect();
+      computePoints(Math.floor(rect.width), Math.floor(rect.height));
+    };
+    if (img.complete) {
+      const rect = container.getBoundingClientRect();
+      computePoints(Math.floor(rect.width), Math.floor(rect.height));
+    }
+
+    rafId = requestAnimationFrame(render);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer.disconnect();
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseleave", handleMouseLeave);
+      if (gl) {
+        if (quadBuf) gl.deleteBuffer(quadBuf);
+        if (instBuf) gl.deleteBuffer(instBuf);
+        if (atlasTex) gl.deleteTexture(atlasTex);
+        if (vao) gl.deleteVertexArray(vao);
+        if (program) gl.deleteProgram(program);
+      }
+    };
+  }, [imageSrc, cellSize, isLoading, togglePalette, scrollProgressRef, mouseParallaxRef]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={`w-full h-full select-none transition-opacity duration-700 ease-out ${
+        isLoading ? "opacity-0" : "opacity-100"
+      } ${className}`}
+    >
+      <canvas ref={canvasRef} className="block w-full h-full" />
+    </div>
+  );
+}

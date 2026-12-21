@@ -8,12 +8,14 @@ interface AsciiCanvasProps {
   imageSrc?: string;
   cellSize?: number;
   className?: string;
-  /** Optional 0..1 ref driving scroll-based vortex assembly of the Thinker (defaults to 1 = fully formed). */
-  assemblyProgressRef?: React.MutableRefObject<number>;
-  /** Optional smoothed mouse parallax (-1..1) for synchronized 3D foreground depth. */
-  parallaxRef?: React.MutableRefObject<{ x: number; y: number }>;
-  /** Horizontally center the Thinker sculpture within its container instead of left-biased hero split. */
+  /** Horizontally center the Thinker sculpture within a full-viewport hero container */
   alignCenter?: boolean;
+  /** Optional scroll progress (0..1) from HeroSection to coordinate bulb warm glow & spark cleanup */
+  scrollProgressRef?: React.MutableRefObject<number>;
+  /** Optional smoothed mouse parallax (-1..1) synchronized with the Hero 3D plane */
+  parallaxRef?: React.MutableRefObject<{ x: number; y: number }>;
+  /** Optional ref updated with exact bulb center & radius in container px for ambient light halo & explosion */
+  bulbAnchorRef?: React.MutableRefObject<{ cx: number; cy: number; r: number }>;
 }
 
 interface AsciiPoint {
@@ -21,10 +23,6 @@ interface AsciiPoint {
   y: number;
   origX: number;
   origY: number;
-  scatterX: number;
-  scatterY: number;
-  scatterTwist: number;
-  assembleDelay: number;
   col: number;
   row: number;
   baseChar: string;
@@ -85,7 +83,7 @@ const MATRIX_GLYPHS = [
 
 const EMBED_WORD = "D-CREATIVO";
 
-// Density symbols from light to dark: dots, stars, geometric glyphs
+// Density symbols from light to dark (100% original Thinker ramp)
 const DENSITY_CHARS = [
   " ", "·", "•", "⚹", "+", "✱", "◇", "❖", "✦", "✱", "✧", "❖", "⚹"
 ];
@@ -94,9 +92,10 @@ export default function AsciiCanvas({
   imageSrc = "/thinker-bulb.jpg",
   cellSize = 6.5,
   className = "",
-  assemblyProgressRef,
-  parallaxRef,
   alignCenter = false,
+  scrollProgressRef,
+  parallaxRef,
+  bulbAnchorRef,
 }: AsciiCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -121,11 +120,14 @@ export default function AsciiCanvas({
     let animationFrameId: number;
     let isRunning = true;
     let isInViewport = true;
-    let smoothAssembly = assemblyProgressRef ? assemblyProgressRef.current : 1;
 
     const visibilityObserver = new IntersectionObserver(
       (entries) => {
         isInViewport = entries[0]?.isIntersecting ?? true;
+        if (!isInViewport) {
+          // Never leave frozen sparks behind when scrolled off-screen
+          activeSparks.length = 0;
+        }
       },
       { rootMargin: "140px" }
     );
@@ -176,9 +178,12 @@ export default function AsciiCanvas({
     const computePoints = (targetWidth: number, targetHeight: number) => {
       if (!img.complete || img.naturalWidth === 0 || !offscreenCtx) return;
 
-      const verticalPadding = 8;
-      const availableHeight = Math.max(100, targetHeight - verticalPadding * 2);
-      const availableWidth = targetWidth;
+      const topReserve = alignCenter ? Math.max(66, Math.min(82, targetHeight * 0.085)) : 8;
+      const bottomReserve = alignCenter ? Math.max(8, Math.min(24, targetHeight * 0.02)) : 8;
+      const availableHeight = Math.max(100, targetHeight - topReserve - bottomReserve);
+      const availableWidth = alignCenter
+        ? Math.min(targetWidth * 0.94, targetWidth >= 1024 ? 780 : 640)
+        : targetWidth;
 
       const imgAspect = img.naturalWidth / img.naturalHeight;
       let drawHeight = availableHeight;
@@ -189,11 +194,10 @@ export default function AsciiCanvas({
         drawHeight = drawWidth / imgAspect;
       }
 
-      // Center symmetrically when alignCenter is active, otherwise keep original slight-left balance
       const destX = alignCenter
-        ? Math.max(0, (targetWidth - drawWidth) * 0.5)
+        ? (targetWidth - drawWidth) * 0.5
         : Math.max(0, (targetWidth - drawWidth) * 0.35);
-      const destY = verticalPadding + (availableHeight - drawHeight) * 0.5;
+      const destY = topReserve + (availableHeight - drawHeight) * 0.5;
 
       // Maintain consistent glyph resolution on narrow/portrait viewports (iPad vertical & phone)
       // so the bulb and filament preserve the exact same shape as on landscape/desktop.
@@ -265,25 +269,6 @@ export default function AsciiCanvas({
           const posX = destX + c * effectiveCellSize + effectiveCellSize / 2;
           const posY = destY + r * effectiveCellSize + effectiveCellSize / 2;
 
-          // Deterministic organic vortex scatter origin for scroll-driven Thinker assembly
-          const hash1 = Math.sin(c * 12.9898 + r * 78.233) * 43758.5453;
-          const rnd1 = hash1 - Math.floor(hash1);
-          const hash2 = Math.sin(c * 39.346 + r * 11.135) * 24634.6345;
-          const rnd2 = hash2 - Math.floor(hash2);
-
-          const figureCx = destX + drawWidth * 0.5;
-          const figureCy = destY + drawHeight * 0.52;
-          const baseAngle = Math.atan2(posY - figureCy, posX - figureCx) + (rnd1 - 0.5) * 1.4;
-          const scatterDist = (Math.max(drawWidth, drawHeight) * (0.28 + rnd2 * 0.72));
-          const scatterX = figureCx + Math.cos(baseAngle) * scatterDist;
-          const scatterY = figureCy + Math.sin(baseAngle) * scatterDist * 0.85 - 40 * (1 - r / rows);
-
-          // Assemble bottom-to-top + silhouette-to-core, with the lightbulb crowning last
-          const heightNorm = 1 - r / Math.max(1, rows); // 0 at base, 1 at top bulb
-          const assembleDelay = isBulb
-            ? 0.28 + rnd1 * 0.22
-            : Math.min(0.42, heightNorm * 0.26 + rnd1 * 0.16);
-
           if (isBulb) {
             if (posX < bulbMinX) bulbMinX = posX;
             if (posX > bulbMaxX) bulbMaxX = posX;
@@ -296,10 +281,6 @@ export default function AsciiCanvas({
             y: posY,
             origX: posX,
             origY: posY,
-            scatterX,
-            scatterY,
-            scatterTwist: (rnd2 - 0.5) * 2.1,
-            assembleDelay,
             col: c,
             row: r,
             baseChar: char,
@@ -327,6 +308,13 @@ export default function AsciiCanvas({
           centerY: (bulbMinY + bulbMaxY) * 0.5,
           radius: Math.max(bulbMaxX - bulbMinX, bulbMaxY - bulbMinY) * 0.56,
         };
+        if (bulbAnchorRef) {
+          bulbAnchorRef.current = {
+            cx: bulbBounds.centerX,
+            cy: bulbBounds.centerY,
+            r: bulbBounds.radius,
+          };
+        }
       }
 
       // Build fast O(1) collision grid for the Thinker's silhouette (head, shoulders, back)
@@ -367,8 +355,10 @@ export default function AsciiCanvas({
     // Slow and fluid wave propagation
     const triggerWaveAt = (clientX: number, clientY: number) => {
       const rect = container.getBoundingClientRect();
-      let clickX = clientX - rect.left;
-      let clickY = clientY - rect.top;
+      const pxOff = parallaxRef ? -parallaxRef.current.x * 24 : 0;
+      const pyOff = parallaxRef ? -parallaxRef.current.y * 16 : 0;
+      let clickX = clientX - rect.left - pxOff;
+      let clickY = clientY - rect.top - pyOff;
 
       clickX = Math.max(0, Math.min(rect.width, clickX));
       clickY = Math.max(0, Math.min(rect.height, clickY));
@@ -420,13 +410,19 @@ export default function AsciiCanvas({
     };
 
     const handlePointerDown = (e: PointerEvent) => {
-      if (assemblyProgressRef && smoothAssembly < 0.6) return;
+      if (scrollProgressRef) {
+        const sp = scrollProgressRef.current;
+        if (sp < 0.38 || sp > 0.72) return;
+      }
       e.stopPropagation();
       triggerWaveAt(e.clientX, e.clientY);
     };
 
     const handleGlobalPointerDown = (e: PointerEvent) => {
-      if (assemblyProgressRef && smoothAssembly < 0.6) return;
+      if (scrollProgressRef) {
+        const sp = scrollProgressRef.current;
+        if (sp < 0.38 || sp > 0.72) return;
+      }
       const rect = container.getBoundingClientRect();
       if (
         e.clientX >= rect.left - 40 &&
@@ -461,10 +457,15 @@ export default function AsciiCanvas({
         return;
       }
 
-      const targetAssembly = assemblyProgressRef ? assemblyProgressRef.current : 1;
-      smoothAssembly += (targetAssembly - smoothAssembly) * 0.14;
-      if (Math.abs(targetAssembly - smoothAssembly) < 0.001) {
-        smoothAssembly = targetAssembly;
+      const spVal = scrollProgressRef ? scrollProgressRef.current : 0.55;
+      // Clear any residual sparks immediately when scrolling outside the Thinker showcase window!
+      if (scrollProgressRef && (spVal < 0.32 || spVal > 0.74)) {
+        if (activeSparks.length > 0) activeSparks.length = 0;
+        if (lastWidth > 0 && lastHeight > 0) {
+          ctx.clearRect(0, 0, lastWidth, lastHeight);
+        }
+        animationFrameId = requestAnimationFrame(render);
+        return;
       }
 
       const rect = container.getBoundingClientRect();
@@ -482,6 +483,7 @@ export default function AsciiCanvas({
           canvas.style.height = `${targetHeight}px`;
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.scale(dpr, dpr);
+          activeSparks.length = 0;
           computePoints(targetWidth, targetHeight);
         }
 
@@ -491,27 +493,12 @@ export default function AsciiCanvas({
 
         if (cachedPoints.length > 0) {
           ctx.clearRect(0, 0, targetWidth, targetHeight);
-
-          // Skip point pass entirely while dissolved in Act 1 for zero wasted CPU
-          if (smoothAssembly <= 0.015) {
-            animationFrameId = requestAnimationFrame(render);
-            return;
-          }
-
           ctx.font = `600 ${activeCellSize}px var(--font-geist-mono), monospace`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
 
-          // Subtle synchronized 3D depth parallax offset
-          const pxOffset = parallaxRef ? -parallaxRef.current.x * 18 : 0;
-          const pyOffset = parallaxRef ? -parallaxRef.current.y * 12 : 0;
-          const isAssembling = smoothAssembly < 0.992;
-
-          // Automatic warm golden bulb ignition pulse right as Thinker completes formation
-          const autoBulbPulse =
-            assemblyProgressRef && smoothAssembly > 0.72 && smoothAssembly < 0.985
-              ? Math.sin(((smoothAssembly - 0.72) / 0.265) * Math.PI) * 0.65
-              : 0;
+          const pxOff = parallaxRef ? -parallaxRef.current.x * 24 : 0;
+          const pyOff = parallaxRef ? -parallaxRef.current.y * 16 : 0;
 
           if (appliedColorMode !== colorModeRef.current) {
             if (!hasPendingColorWave) {
@@ -567,73 +554,46 @@ export default function AsciiCanvas({
           // Hover detection for the Edison bulb (foco)
           let isHoveringBulb = false;
           if (mouseX >= 0 && mouseY >= 0 && bulbBounds.radius > 0) {
-            const adjMouseX = mouseX - pxOffset;
-            const adjMouseY = mouseY - pyOffset;
-            const distToBulb = Math.hypot(adjMouseX - bulbBounds.centerX, adjMouseY - bulbBounds.centerY);
+            const adjX = mouseX - pxOff;
+            const adjY = mouseY - pyOff;
+            const distToBulb = Math.hypot(adjX - bulbBounds.centerX, adjY - bulbBounds.centerY);
             if (
               distToBulb <= bulbBounds.radius ||
-              (adjMouseX >= bulbBounds.minX - 16 &&
-                adjMouseX <= bulbBounds.maxX + 16 &&
-                adjMouseY >= bulbBounds.minY - 24 &&
-                adjMouseY <= bulbBounds.maxY + 15)
+              (adjX >= bulbBounds.minX - 16 &&
+                adjX <= bulbBounds.maxX + 16 &&
+                adjY >= bulbBounds.minY - 24 &&
+                adjY <= bulbBounds.maxY + 15)
             ) {
               isHoveringBulb = true;
             }
           }
 
-          // Smooth warm glow transition (organic incandescent heating/cooling + formation ignition)
-          const targetBulbGlow = Math.max(isHoveringBulb && smoothAssembly > 0.7 ? 1.0 : 0.0, autoBulbPulse);
+          // Coquette warm golden illumination as soon as the Thinker forms (0.40 -> 0.70), boosted on hover or pre-explosion!
+          let formedBulbGlow = 0;
+          if (scrollProgressRef) {
+            if (spVal >= 0.40 && spVal <= 0.72) {
+              const rampIn = Math.min(1, (spVal - 0.40) / 0.08);
+              const preExplodeBoost = spVal > 0.62 ? Math.min(0.25, ((spVal - 0.62) / 0.08) * 0.25) : 0;
+              const breathe = 0.80 + Math.sin(now * 0.0045) * 0.08;
+              formedBulbGlow = Math.min(1.0, rampIn * breathe + preExplodeBoost);
+            }
+          }
+
+          // Smooth warm glow transition (organic incandescent heating/cooling)
+          const targetBulbGlow = Math.max(isHoveringBulb ? 1.0 : 0.0, formedBulbGlow);
           bulbGlowProgress += (targetBulbGlow - bulbGlowProgress) * 0.12;
 
-          // 3. Render ASCII Points with Scroll Vortex Assembly, Matrix stream & hover dynamics
+          // 3. Render ASCII Points with Matrix stream & hover dynamics (100% original Thinker!)
           const numPoints = cachedPoints.length;
           for (let i = 0; i < numPoints; i++) {
             const pt = cachedPoints[i];
-            let posX = pt.origX + pxOffset;
-            let posY = pt.origY + pyOffset;
+            let posX = pt.origX + pxOff;
+            let posY = pt.origY + pyOff;
             let alpha = pt.baseAlpha;
             let r = pt.colorR;
             let g = pt.colorG;
             let b = pt.colorB;
             let displayChar = pt.currentChar;
-
-            if (isAssembling) {
-              const span = Math.max(0.18, 1 - pt.assembleDelay);
-              const localRaw = (smoothAssembly - pt.assembleDelay) / span;
-              if (localRaw <= 0.005) continue;
-              const clamped = localRaw >= 1 ? 1 : localRaw;
-              // Quintic out ease for magnetic snap-into-place feel
-              const inv = 1 - clamped;
-              const eased = 1 - inv * inv * inv * inv;
-              const remain = 1 - eased;
-
-              // Curved vortex arc trajectory into final silhouette coordinates
-              const dx = pt.scatterX - pt.origX;
-              const dy = pt.scatterY - pt.origY;
-              const swirl = remain * pt.scatterTwist;
-              const cosS = Math.cos(swirl);
-              const sinS = Math.sin(swirl);
-              const rx = dx * cosS - dy * sinS;
-              const ry = dx * sinS + dy * cosS;
-
-              posX = pt.origX + rx * remain + pxOffset;
-              posY = pt.origY + ry * remain + pyOffset;
-
-              // Fade in gracefully while flying + luminous lock-in flash right as point snaps home
-              const lockFlash = clamped > 0.72 && clamped < 0.99 ? Math.sin(((clamped - 0.72) / 0.27) * Math.PI) : 0;
-              alpha = pt.baseAlpha * Math.min(1, clamped * 1.35) + lockFlash * 0.35;
-
-              // Rapid Matrix glyph decoding while particles converge
-              if (clamped < 0.82) {
-                const glyphIdx = Math.abs(Math.floor(now * 0.018 + pt.col * 7 + pt.row * 13)) % MATRIX_GLYPHS.length;
-                displayChar = MATRIX_GLYPHS[glyphIdx];
-              }
-              if (lockFlash > 0.05) {
-                r = Math.min(255, Math.round(r + (255 - r) * lockFlash * 0.65));
-                g = Math.min(255, Math.round(g + (244 - g) * lockFlash * 0.65));
-                b = Math.min(255, Math.round(b + (226 - b) * lockFlash * 0.65));
-              }
-            }
 
             // Check Matrix rain stream
             for (let s = 0; s < matrixStreams.length; s++) {
@@ -723,9 +683,9 @@ export default function AsciiCanvas({
             }
 
             // Brush the statue with the opposite palette color while preserving the wave motion.
-            if (mouseX >= 0 && mouseY >= 0 && smoothAssembly > 0.65) {
-              const dx = mouseX - (pt.origX + pxOffset);
-              const dy = mouseY - (pt.origY + pyOffset);
+            if (mouseX >= 0 && mouseY >= 0) {
+              const dx = mouseX - (pt.origX + pxOff);
+              const dy = mouseY - (pt.origY + pyOff);
               const dist = Math.sqrt(dx * dx + dy * dy);
 
               if (dist < mouseRadius) {
@@ -798,6 +758,7 @@ export default function AsciiCanvas({
             sp.vx *= 0.985;
             sp.x += sp.vx;
             sp.y += sp.vy;
+            sp.heat -= 0.008; // Always cool down in flight so no spark can ever hang forever!
 
             // Check collision with the Thinker's head, shoulders, and back
             if (bodyGrid && gridMeta.cols > 0) {
@@ -813,7 +774,7 @@ export default function AsciiCanvas({
                   sp.y -= gridMeta.cell * 0.45;
                   sp.vy = -Math.abs(sp.vy) * 0.14;
                   sp.vx = sp.vx * 0.45 + slideDir * (0.45 + Math.random() * 0.4);
-                  sp.heat = Math.max(0.45, sp.heat - 0.04);
+                  sp.heat = Math.max(0.25, sp.heat - 0.05);
                 }
               }
             }
@@ -829,13 +790,13 @@ export default function AsciiCanvas({
               }
             }
           } else {
-            // Settle and cool down on the floor
+            // Settle and cool down briskly on the floor
             sp.x += sp.vx;
             sp.vx *= 0.82;
-            sp.heat -= 0.016;
+            sp.heat -= 0.024;
           }
 
-          if (sp.heat <= 0) {
+          if (sp.heat <= 0 || sp.y > targetHeight + 40 || sp.x < -40 || sp.x > targetWidth + 40) {
             activeSparks.splice(s, 1);
             continue;
           }
@@ -857,8 +818,10 @@ export default function AsciiCanvas({
           }
 
           const sAlpha = Math.min(1, sp.heat * 2.4);
+          const sPxOff = parallaxRef ? -parallaxRef.current.x * 24 : 0;
+          const sPyOff = parallaxRef ? -parallaxRef.current.y * 16 : 0;
           ctx.fillStyle = `rgba(${sr}, ${sg}, ${sb}, ${sAlpha})`;
-          ctx.fillText(sp.char, sp.x, sp.y);
+          ctx.fillText(sp.char, sp.x + sPxOff, sp.y + sPyOff);
         }
       }
 
@@ -886,7 +849,7 @@ export default function AsciiCanvas({
       window.removeEventListener("mouseleave", handleMouseLeave);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [imageSrc, cellSize, isLoading, togglePalette, assemblyProgressRef, parallaxRef, alignCenter]);
+  }, [imageSrc, cellSize, isLoading, togglePalette, alignCenter, scrollProgressRef, parallaxRef, bulbAnchorRef]);
 
   return (
     <div

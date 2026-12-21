@@ -51,7 +51,7 @@ body {
   background-color: #141314;
   color: #eeeeee;
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip;
   position: relative;
 }
 
@@ -571,4 +571,27 @@ body {
     transform: perspective(1400px) rotateY(0deg) scale(1);
     transform-origin: left center;
   }
+}
+
+/* Sharp architectural scroll cue scanline */
+@keyframes heroScrollScan {
+  0% {
+    transform: translate3d(0, -100%, 0);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 220%, 0);
+    opacity: 0;
+  }
+}
+
+.animate-hero-scroll-scan {
+  animation: heroScrollScan 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
 }

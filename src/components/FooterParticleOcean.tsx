@@ -4,9 +4,9 @@ import React, { useEffect, useRef } from "react";
 import { useColorPalette } from "@/context/ColorPaletteContext";
 
 interface FooterParticleOceanProps {
-  /** Ref to the parent <footer> element so scroll/pointer/ceiling bounds match the full footer box */
+  /** Ref to the parent <footer> element so bounds, visible screen ceiling, and pointer match accurately */
   footerRef: React.RefObject<HTMLElement | null>;
-  /** Incrementing trigger (e.g. pressing D keycap) to inject a splash impulse into the ocean */
+  /** Incrementing trigger (e.g. pressing D keycap) to send a splash wave through the ocean */
   splashTrigger?: number;
   className?: string;
 }
@@ -16,13 +16,12 @@ precision highp float;
 
 // Unit quad vertices (-1..1)
 layout(location = 0) in vec2 aQuad;
-// Per-instance packed data:
 // aInstA: x=posX(px), y=posY(px), z=angle(rad), w=size(px)
-// aInstB: x=shapeId(0..4), y=tint(0..1), z=speedNorm(0..1), w=alphaScale(0..1)
 layout(location = 1) in vec4 aInstA;
+// aInstB: x=shapeId(0..4), y=tint(0..1), z=speedNorm(0..1), w=alphaScale(0..1)
 layout(location = 2) in vec4 aInstB;
 
-uniform vec2 uResolution; // CSS pixels
+uniform vec2 uResolution;
 
 out vec2 vLocal;
 out float vShape;
@@ -40,7 +39,7 @@ void main() {
 
   vec2 pixelPos = aInstA.xy + rotated * (aInstA.w * 0.5);
   vec2 ndc = (pixelPos / max(uResolution, vec2(1.0))) * 2.0 - 1.0;
-  ndc.y = -ndc.y; // Top-left CSS pixel origin
+  ndc.y = -ndc.y;
 
   gl_Position = vec4(ndc, 0.0, 1.0);
   vLocal = aQuad;
@@ -60,7 +59,7 @@ in float vTint;
 in float vSpeed;
 in float vAlpha;
 
-uniform float uColorMix; // 0 = warm ivory dominant (#e6d4be), 1 = pure white dominant (#ffffff)
+uniform float uColorMix;
 
 out vec4 fragColor;
 
@@ -69,7 +68,7 @@ float sdBox(vec2 p, vec2 b) {
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
 
-// Equilateral triangle centered at origin (Inigo Quilez exact SDF)
+// Equilateral triangle centered at origin (exact SDF)
 float sdEquilateralTriangle(vec2 p, float r) {
   const float k = 1.7320508;
   p.x = abs(p.x) - r;
@@ -87,45 +86,44 @@ void main() {
 
   if (vShape < 0.5) {
     // 0: Crisp circle
-    d = length(p) - 0.66;
+    d = length(p) - 0.64;
   } else if (vShape < 1.5) {
-    // 1: Crisp square / diamond
-    d = sdBox(p, vec2(0.56, 0.56));
+    // 1: Bold square / diamond
+    d = sdBox(p, vec2(0.55, 0.55));
   } else if (vShape < 2.5) {
-    // 2: Equilateral triangle
-    d = sdEquilateralTriangle(p + vec2(0.0, 0.08), 0.68);
+    // 2: Bold equilateral triangle
+    d = sdEquilateralTriangle(p + vec2(0.0, 0.10), 0.68);
   } else if (vShape < 3.5) {
     // 3: Crisp architectural plus (+)
-    float hBar = sdBox(p, vec2(0.72, 0.21));
-    float vBar = sdBox(p, vec2(0.21, 0.72));
+    float hBar = sdBox(p, vec2(0.72, 0.22));
+    float vBar = sdBox(p, vec2(0.22, 0.72));
     d = min(hBar, vBar);
   } else {
     // 4: Crisp architectural cross (x)
     vec2 rp = vec2(p.x - p.y, p.x + p.y) * 0.70710678;
-    float hBar = sdBox(rp, vec2(0.72, 0.21));
-    float vBar = sdBox(rp, vec2(0.21, 0.72));
+    float hBar = sdBox(rp, vec2(0.72, 0.22));
+    float vBar = sdBox(rp, vec2(0.22, 0.72));
     d = min(hBar, vBar);
   }
 
-  float aa = max(fwidth(d), 0.045);
+  float aa = max(fwidth(d), 0.04);
   float mask = 1.0 - smoothstep(-aa, aa, d);
   if (mask < 0.01) discard;
 
-  // D-CREATIVO dark luxury palette: warm ivory (#e6d4be) + crisp pure white (#ffffff)
+  // D-CREATIVO palette: crisp warm ivory (#e6d4be) & pure white (#ffffff)
   vec3 warmIvory = vec3(0.902, 0.831, 0.745);
-  vec3 softStone = vec3(0.66, 0.61, 0.55);
-  vec3 pureWhite = vec3(0.98, 0.98, 0.99);
+  vec3 pureWhite = vec3(0.985, 0.985, 0.99);
+  vec3 softSand = vec3(0.76, 0.70, 0.63);
 
-  // Mix based on per-particle tint & active palette mode
-  vec3 basePalette = mix(
-    mix(softStone, warmIvory, smoothstep(0.0, 0.75, vTint)),
-    mix(warmIvory, pureWhite, smoothstep(0.15, 0.85, vTint)),
-    0.45 + 0.45 * uColorMix
+  vec3 baseCol = mix(
+    mix(softSand, warmIvory, smoothstep(0.0, 0.7, vTint)),
+    mix(warmIvory, pureWhite, smoothstep(0.1, 0.85, vTint)),
+    0.45 + 0.50 * uColorMix
   );
 
-  // Fast splashing crests & ceiling impacts gleam bright white like sea foam
-  vec3 col = mix(basePalette, pureWhite, clamp(vSpeed * 0.85, 0.0, 0.88));
-  float alpha = mask * (0.72 + 0.26 * vSpeed) * vAlpha;
+  // Energetic flying wave crests & ceiling bounces sparkle crisp white
+  vec3 col = mix(baseCol, pureWhite, clamp(vSpeed * 0.85, 0.0, 0.9));
+  float alpha = mask * (0.82 + 0.16 * vSpeed) * vAlpha;
 
   fragColor = vec4(col, alpha);
 }
@@ -180,7 +178,6 @@ export default function FooterParticleOcean({
     );
     observer.observe(footerEl);
 
-    // WebGL2 instanced renderer (falls back to Canvas2D if unavailable)
     const gl = canvas.getContext("webgl2", {
       alpha: true,
       antialias: false,
@@ -197,11 +194,11 @@ export default function FooterParticleOcean({
     let uResLoc: WebGLUniformLocation | null = null;
     let uColorMixLoc: WebGLUniformLocation | null = null;
 
-    // Responsive particle budget for rock-solid 60-120fps on every device
+    // Larger, bold, crisp elements with REAL solid personal volume & clean spacing (like Lusion Image 3!)
     const vwInit = window.innerWidth;
-    const N = vwInit >= 1200 ? 1050 : vwInit >= 768 ? 720 : 440;
+    const N = vwInit >= 1200 ? 540 : vwInit >= 768 ? 360 : 210;
 
-    // Flat typed arrays (zero per-frame GC allocations)
+    // Zero-GC flat typed arrays
     const px = new Float32Array(N);
     const py = new Float32Array(N);
     const vx = new Float32Array(N);
@@ -210,11 +207,10 @@ export default function FooterParticleOcean({
     const vAngle = new Float32Array(N);
     const shapeId = new Float32Array(N);
     const pSize = new Float32Array(N);
+    const radius = new Float32Array(N); // Hard physical solid volume radius (guaranteed spacing!)
     const tint = new Float32Array(N);
-    const density = new Float32Array(N);
-    const nearDensity = new Float32Array(N);
+    const waveSeed = new Float32Array(N);
 
-    // Packed per-instance GPU upload buffer (8 floats per particle: aInstA + aInstB)
     const instData = new Float32Array(N * 8);
 
     if (gl) {
@@ -272,10 +268,9 @@ export default function FooterParticleOcean({
       }
     }
 
-    // Spatial hash grid for O(N) fluid neighbor interaction
-    const H = vwInit >= 768 ? 27.5 : 24.5; // Fluid smoothing radius
-    const H2 = H * H;
-    const INV_H = 1 / H;
+    // Spatial hash cell size >= max diameter (2 * maxRadius) so 3x3 lookup catches 100% of collisions
+    const CELL_SIZE = vwInit >= 768 ? 38 : 32;
+    const INV_CELL = 1 / CELL_SIZE;
     let gridCols = 1;
     let gridRows = 1;
     let cellHead = new Int32Array(1);
@@ -287,20 +282,30 @@ export default function FooterParticleOcean({
     let initialized = false;
 
     const initParticles = (w: number, h: number) => {
-      const restDepth = Math.min(h * 0.34, vwInit >= 768 ? 285 : 210);
+      // Spawn spaced neatly across the bottom ocean basin with real solid volume
+      const restDepth = Math.min(h * 0.40, vwInit >= 768 ? 310 : 230);
       const startY = h - restDepth;
+      const colsEst = Math.max(8, Math.floor(w / (vwInit >= 768 ? 28 : 23)));
 
       for (let i = 0; i < N; i++) {
-        const colFrac = (i % 50) / 50;
-        px[i] = 14 + ((colFrac + Math.random() * 0.04) % 1) * Math.max(20, w - 28);
-        py[i] = startY + Math.random() * Math.max(20, restDepth - 12);
-        vx[i] = (Math.random() - 0.5) * 35;
-        vy[i] = (Math.random() - 0.5) * 20;
+        const sz = (vwInit >= 768 ? 15.5 : 12.5) + Math.random() * 5.5; // Larger, unmistakable crisp geometric pieces
+        pSize[i] = sz;
+        // Personal solid collision radius includes generous breathing space around every glyph!
+        radius[i] = sz * 0.78;
+
+        const col = i % colsEst;
+        const row = Math.floor(i / colsEst);
+        const stepX = (w - 32) / colsEst;
+        px[i] = Math.min(w - 18, Math.max(18, 16 + (col + 0.5) * stepX + (Math.random() - 0.5) * 10));
+        py[i] = Math.min(h - 18, Math.max(startY, h - 22 - row * 26 + (Math.random() - 0.5) * 8));
+
+        vx[i] = (Math.random() - 0.5) * 90;
+        vy[i] = (Math.random() - 0.5) * 60;
         angle[i] = Math.random() * Math.PI * 2;
-        vAngle[i] = (Math.random() - 0.5) * 1.4;
-        shapeId[i] = i % 5; // Even distribution of circle, square, triangle, +, ×
-        pSize[i] = (vwInit >= 768 ? 10.5 : 9.0) + Math.random() * 4.5;
+        vAngle[i] = (Math.random() - 0.5) * 2.2;
+        shapeId[i] = i % 5; // Equal mix of ● ■ ▲ + ×
         tint[i] = Math.random();
+        waveSeed[i] = Math.random() * Math.PI * 2;
       }
       initialized = true;
     };
@@ -328,8 +333,8 @@ export default function FooterParticleOcean({
           ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
 
-        gridCols = Math.max(1, Math.ceil(width * INV_H) + 1);
-        gridRows = Math.max(1, Math.ceil(height * INV_H) + 1);
+        gridCols = Math.max(1, Math.ceil(width * INV_CELL) + 1);
+        gridRows = Math.max(1, Math.ceil(height * INV_CELL) + 1);
         const needed = gridCols * gridRows;
         if (cellHead.length < needed) {
           cellHead = new Int32Array(needed);
@@ -338,43 +343,51 @@ export default function FooterParticleOcean({
         if (!initialized) {
           initParticles(width, height);
         } else {
-          // Rescale particle positions proportionally on window resize
           const sx = width / prevW;
           const sy = height / prevH;
           for (let i = 0; i < N; i++) {
-            px[i] = Math.min(width - 10, Math.max(10, px[i] * sx));
-            py[i] = Math.min(height - 10, Math.max(10, py[i] * sy));
+            px[i] = Math.min(width - radius[i], Math.max(radius[i], px[i] * sx));
+            py[i] = Math.min(height - radius[i], Math.max(radius[i], py[i] * sy));
           }
         }
       }
+      return rect;
     };
 
     syncBounds();
 
-    // Scroll, wheel, touch, and pointer impulse accumulators
+    // Clean single-source scroll/wheel energy accumulator (NEVER double-fires or pins particles to ceiling!)
     let lastScrollY = window.scrollY;
-    let pendingScrollImpulse = 0; // Positive = scrolling down -> surge water UPWARD toward ceiling!
-    let scrollWavePhase = 0;
+    let lastScrollEventAt = 0;
+    let waveKickEnergy = 0; // Transient burst magnitude (>0 = wild chaotic ocean waves!)
+    let waveKickDir = 1;    // +1 scroll down, -1 scroll up
     let pointerX = -9999;
     let pointerY = -9999;
     let pointerVx = 0;
     let pointerVy = 0;
     let lastTouchY: number | null = null;
 
+    const addWaveKick = (delta: number) => {
+      const mag = Math.min(180, Math.abs(delta));
+      if (mag < 1) return;
+      waveKickDir = delta >= 0 ? 1 : -1;
+      waveKickEnergy = Math.min(1.8, waveKickEnergy + mag * 0.011);
+    };
+
     const onScroll = () => {
       const y = window.scrollY;
       const dy = y - lastScrollY;
       lastScrollY = y;
+      lastScrollEventAt = performance.now();
       if (!isVisible) return;
-      // Inject responsive upward fluid surge proportional to scroll speed
-      pendingScrollImpulse = Math.max(-1650, Math.min(1650, pendingScrollImpulse + dy * 5.8));
+      addWaveKick(dy * 1.15);
     };
 
     const onWheel = (e: WheelEvent) => {
       if (!isVisible) return;
-      // Even when already at the very bottom of the page, scrolling wheel sloshes waves straight up to the ceiling!
-      const dy = Math.max(-140, Math.min(140, e.deltaY));
-      pendingScrollImpulse = Math.max(-1650, Math.min(1650, pendingScrollImpulse + dy * 5.2));
+      // Only trigger from wheel when page scroll isn't already firing (e.g. overscrolling at the bottom!)
+      if (performance.now() - lastScrollEventAt < 45) return;
+      addWaveKick(e.deltaY * 1.1);
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -384,8 +397,8 @@ export default function FooterParticleOcean({
       const ny = e.clientY - rect.top;
       if (nx >= 0 && nx <= rect.width && ny >= 0 && ny <= rect.height) {
         if (pointerX > -5000) {
-          pointerVx = Math.max(-900, Math.min(900, (nx - pointerX) * 28));
-          pointerVy = Math.max(-900, Math.min(900, (ny - pointerY) * 28));
+          pointerVx = Math.max(-1100, Math.min(1100, (nx - pointerX) * 32));
+          pointerVy = Math.max(-1100, Math.min(1100, (ny - pointerY) * 32));
         }
         pointerX = nx;
         pointerY = ny;
@@ -405,8 +418,7 @@ export default function FooterParticleOcean({
       if (!isVisible || !e.touches[0]) return;
       const ty = e.touches[0].clientY;
       if (lastTouchY !== null) {
-        const dy = lastTouchY - ty; // Swiping up (scrolling down) -> positive
-        pendingScrollImpulse = Math.max(-2000, Math.min(2000, pendingScrollImpulse + dy * 16));
+        addWaveKick((lastTouchY - ty) * 1.4);
       }
       lastTouchY = ty;
     };
@@ -426,95 +438,70 @@ export default function FooterParticleOcean({
     let smoothColorMix = colorModeRef.current;
     let lastTime = performance.now();
     let rafId = 0;
+    let randomWaveClock = 0;
 
-    // Fluid constants tuned for lively liquid ocean + true ceiling-reaching hydraulic splashes
-    const GRAVITY = 960;
-    const REST_DENSITY = 2.65;
-    const STIFFNESS = 195;
-    const NEAR_STIFFNESS = 340;
-    const VISCOSITY = 0.042;
-    const CEILING_Y = 8;
-    const SIDE_PAD = 8;
+    // Physics constants: real gravity + wild chaotic waves + elastic rigid-volume collisions
+    const GRAVITY = 1240;
+    const SIDE_PAD = 6;
 
-    // Apply scroll/wheel/keycap hydraulic wave impulses once per frame before physics sub-steps
-    const applyFrameImpulses = () => {
+    const stepPhysics = (dt: number, elapsed: number, visibleCeilingY: number, kickNow: number, doKeySplash: boolean) => {
       const w = width;
       const h = height;
+      const tankHeight = Math.max(160, h - visibleCeilingY);
 
-      const impulse = pendingScrollImpulse;
-      pendingScrollImpulse *= 0.56;
-      if (Math.abs(pendingScrollImpulse) < 1) pendingScrollImpulse = 0;
-
-      const hasImpulse = Math.abs(impulse) > 6;
-      if (hasImpulse) {
-        scrollWavePhase += Math.sign(impulse) * 0.28;
-      }
-
-      const doKeySplash = externalSplashRef.current > 0;
-      if (doKeySplash) externalSplashRef.current = 0;
-
-      if (!hasImpulse && !doKeySplash) return;
-
-      for (let i = 0; i < N; i++) {
-        const xNorm = px[i] / Math.max(1, w);
-
-        if (hasImpulse) {
-          // Multi-crest organic wave profile so water surges in dramatic plumes rather than a rigid slab
-          const crestProfile =
-            0.72 +
-            0.48 * Math.sin(xNorm * Math.PI * 2.8 + scrollWavePhase) +
-            0.30 * Math.cos(xNorm * Math.PI * 5.0 - scrollWavePhase * 1.35) +
-            (tint[i] - 0.5) * 0.28;
-
-          if (impulse > 0) {
-            // Upward hydraulic launch strong enough to surge & slam into the top ceiling!
-            vy[i] -= impulse * 0.88 * Math.max(0.25, crestProfile);
-            vx[i] += Math.cos(xNorm * Math.PI * 2.8 + scrollWavePhase) * impulse * 0.24;
-            vAngle[i] += (tint[i] - 0.5) * impulse * 0.014;
-          } else {
-            // Counter-wave ripple when scrolling back up
-            vy[i] -= impulse * 0.34 * Math.max(0.2, crestProfile);
-            vx[i] += Math.sin(xNorm * Math.PI * 3.8 + scrollWavePhase) * Math.abs(impulse) * 0.26;
-          }
-        }
-
-        if (doKeySplash) {
-          const dxk = px[i] - w * 0.82;
-          const dyk = py[i] - h * 0.68;
-          const dk = Math.hypot(dxk, dyk) + 1;
-          if (dk < 460) {
-            const kForce = (1 - dk / 460) * 840;
-            vx[i] += (dxk / dk) * kForce * 0.65;
-            vy[i] -= kForce * 1.25;
-            vAngle[i] += (tint[i] - 0.5) * 10;
-          }
-        }
-      }
-    };
-
-    const stepPhysics = (dt: number, elapsed: number) => {
-      const w = width;
-      const h = height;
-      const floorY = h - 8;
-
-      // 1. Continuous forces (gravity, ambient ocean waves, cursor wake)
       const ptrActive = pointerX > -5000;
-      const ptrRadius = 96;
+      const ptrRadius = 105;
       const ptrRadius2 = ptrRadius * ptrRadius;
 
+      // 1. Apply Gravity, Living Random Ocean Waves, Transient Scroll Wave Bursts & Cursor Paddle
       for (let i = 0; i < N; i++) {
+        const r = radius[i];
+        const xNorm = px[i] / Math.max(1, w);
+        // 1.0 at bottom ocean floor -> 0.0 at top ceiling (guarantees particles at ceiling NEVER get pushed up or pinned!)
+        const depthInTank = Math.max(0, Math.min(1, (py[i] - visibleCeilingY) / tankHeight));
+        const inOcean = depthInTank > 0.42 ? (depthInTank - 0.42) / 0.58 : 0;
+
         let ax = 0;
         let ay = GRAVITY;
 
-        // Continuous organic ocean swell (keeps water visibly alive & wavy like Image 3!)
-        const xNorm = px[i] / Math.max(1, w);
-        const yFrac = py[i] / Math.max(1, h);
-        const surfaceWeight = Math.max(0.15, 1.0 - (1.0 - yFrac) * 0.6);
+        // Continuous organic multi-frequency ocean waves so the water surface ALWAYS rolls & breathes like real liquid!
+        if (inOcean > 0.01) {
+          const swell1 = Math.sin(xNorm * 6.8 + elapsed * 2.1);
+          const swell2 = Math.cos(xNorm * 11.4 - elapsed * 1.65 + waveSeed[i] * 0.25);
+          const chop = Math.sin(xNorm * 19.0 + elapsed * 3.4 + waveSeed[i]);
 
-        const wave1 = Math.sin(xNorm * 8.5 + elapsed * 1.9);
-        const wave2 = Math.cos(xNorm * 13.0 - elapsed * 1.35);
-        ax += (wave1 * 62 + wave2 * 38) * surfaceWeight;
-        ay += Math.sin(xNorm * 6.2 + elapsed * 2.4) * 95 * surfaceWeight;
+          // Lateral slosh currents + vertical buoyant crest lifting
+          ax += (swell1 * 210 + swell2 * 140) * inOcean;
+          ay += (swell1 * 240 + chop * 160) * inOcean;
+          vAngle[i] += swell1 * 0.65 * dt * inOcean;
+        }
+
+        // Wild transient scroll agitation: launches randomized multi-crest waves skyward that arc naturally under gravity & bounce off the top screen ceiling!
+        if (kickNow > 0.02 && depthInTank > 0.32) {
+          // Localized random wave lobes across screen width so different sections surge to different heights like choppy ocean waves!
+          const lobe1 = Math.sin(xNorm * Math.PI * 3.2 + randomWaveClock * 1.7);
+          const lobe2 = Math.cos(xNorm * Math.PI * 5.7 - randomWaveClock * 2.3 + waveSeed[i] * 0.5);
+          const chaos = 0.35 + Math.max(0, lobe1 * 0.55 + lobe2 * 0.45) + Math.abs(Math.sin(waveSeed[i] + randomWaveClock)) * 0.55;
+
+          // Strong transient upward launch ONLY from the lower/mid ocean (never pins particles near the roof!)
+          const launchStrength = kickNow * (460 + chaos * 780) * depthInTank;
+          vy[i] -= launchStrength;
+          vx[i] += (Math.cos(xNorm * Math.PI * 4.0 + randomWaveClock) * 340 + (Math.sin(waveSeed[i] * 3.1 + randomWaveClock) * 260)) * kickNow * waveKickDir * depthInTank;
+          vAngle[i] += (Math.sin(waveSeed[i] + randomWaveClock) * 9.5) * kickNow;
+        }
+
+        // Splash impulse from pressing D keycap
+        if (doKeySplash) {
+          const dxk = px[i] - w * 0.80;
+          const dyk = py[i] - h * 0.72;
+          const dk = Math.hypot(dxk, dyk) + 1;
+          if (dk < 480) {
+            const kf = (1 - dk / 480) * 920;
+            vx[i] += (dxk / dk) * kf * 0.75;
+            vy[i] -= kf * 1.25;
+            vAngle[i] += (tint[i] - 0.5) * 14;
+          }
+        }
 
         // Interactive cursor wake paddle
         if (ptrActive) {
@@ -524,18 +511,19 @@ export default function FooterParticleOcean({
           if (d2 < ptrRadius2 && d2 > 0.001) {
             const dist = Math.sqrt(d2);
             const factor = 1 - dist / ptrRadius;
-            vx[i] += (pointerVx * 0.34 + (dxm / dist) * 280) * factor * dt * 8;
-            vy[i] += (pointerVy * 0.34 + (dym / dist) * 280) * factor * dt * 8;
-            vAngle[i] += factor * 0.35 * (pointerVx >= 0 ? 1 : -1);
+            vx[i] += (pointerVx * 0.42 + (dxm / dist) * 380) * factor * dt * 10;
+            vy[i] += (pointerVy * 0.42 + (dym / dist) * 380) * factor * dt * 10;
+            vAngle[i] += factor * 0.55 * (pointerVx >= 0 ? 1 : -1);
           }
         }
 
-        vx[i] = (vx[i] + ax * dt) * 0.993;
-        vy[i] = (vy[i] + ay * dt) * 0.995;
+        // Integrate velocity with light fluid drag (fast enough to feel lively, damped enough never to jitter)
+        vx[i] = (vx[i] + ax * dt) * 0.992;
+        vy[i] = (vy[i] + ay * dt) * 0.996;
 
-        // Clamp max speed so surging plumes reach the ceiling crisply without tunneling
+        // Clamp max speed to keep collisions razor-crisp
         const sp2 = vx[i] * vx[i] + vy[i] * vy[i];
-        const maxSp = 1950;
+        const maxSp = 1850;
         if (sp2 > maxSp * maxSp) {
           const s = maxSp / Math.sqrt(sp2);
           vx[i] *= s;
@@ -545,168 +533,129 @@ export default function FooterParticleOcean({
         px[i] += vx[i] * dt;
         py[i] += vy[i] * dt;
         angle[i] += vAngle[i] * dt;
-        vAngle[i] *= 0.965;
+        vAngle[i] *= 0.975;
+
+        // Quick pre-boundary clamp so spatial hash stays tight
+        const minY = visibleCeilingY + r;
+        const maxY = h - r - 4;
+        if (px[i] < SIDE_PAD + r) px[i] = SIDE_PAD + r;
+        else if (px[i] > w - SIDE_PAD - r) px[i] = w - SIDE_PAD - r;
+        if (py[i] > maxY) py[i] = maxY;
+        else if (py[i] < minY) py[i] = minY;
       }
 
-      pointerVx *= 0.7;
-      pointerVy *= 0.7;
+      pointerVx *= 0.72;
+      pointerVy *= 0.72;
 
-      // 2. Rebuild O(N) flat spatial hash grid
+      // 2. Rebuild O(N) Flat Spatial Hash Grid
       const totalCells = gridCols * gridRows;
       cellHead.fill(-1, 0, totalCells);
 
       for (let i = 0; i < N; i++) {
-        let cx = Math.floor(px[i] * INV_H);
-        let cy = Math.floor(py[i] * INV_H);
-        if (cx < 0) cx = 0;
-        else if (cx >= gridCols) cx = gridCols - 1;
-        if (cy < 0) cy = 0;
-        else if (cy >= gridRows) cy = gridRows - 1;
+        const cx = Math.max(0, Math.min(gridCols - 1, Math.floor(px[i] * INV_CELL)));
+        const cy = Math.max(0, Math.min(gridRows - 1, Math.floor(py[i] * INV_CELL)));
         const cellIdx = cy * gridCols + cx;
         cellNext[i] = cellHead[cellIdx];
         cellHead[cellIdx] = i;
       }
 
-      // 3. Double-Density Relaxation (Incompressibility + Liquid Cohesion + Viscosity)
-      density.fill(0);
-      nearDensity.fill(0);
+      // 3. Hard Rigid-Volume Pairwise Collision Resolution (3 fast passes -> ZERO overlapping, crisp Image 3 spacing!)
+      for (let iter = 0; iter < 3; iter++) {
+        const doVelImpulse = iter === 0;
+        for (let i = 0; i < N; i++) {
+          const xi = px[i];
+          const yi = py[i];
+          const ri = radius[i];
 
-      // Pass A: Compute density & near-density
-      for (let i = 0; i < N; i++) {
-        const xi = px[i];
-        const yi = py[i];
-        const cx = Math.max(0, Math.min(gridCols - 1, Math.floor(xi * INV_H)));
-        const cy = Math.max(0, Math.min(gridRows - 1, Math.floor(yi * INV_H)));
+          const cx = Math.max(0, Math.min(gridCols - 1, Math.floor(xi * INV_CELL)));
+          const cy = Math.max(0, Math.min(gridRows - 1, Math.floor(yi * INV_CELL)));
+          const minX = cx > 0 ? cx - 1 : 0;
+          const maxX = cx < gridCols - 1 ? cx + 1 : gridCols - 1;
+          const minY = cy > 0 ? cy - 1 : 0;
+          const maxY = cy < gridRows - 1 ? cy + 1 : gridRows - 1;
 
-        const minX = cx > 0 ? cx - 1 : 0;
-        const maxX = cx < gridCols - 1 ? cx + 1 : gridCols - 1;
-        const minY = cy > 0 ? cy - 1 : 0;
-        const maxY = cy < gridRows - 1 ? cy + 1 : gridRows - 1;
+          for (let gy = minY; gy <= maxY; gy++) {
+            const rowOff = gy * gridCols;
+            for (let gx = minX; gx <= maxX; gx++) {
+              let j = cellHead[rowOff + gx];
+              while (j !== -1) {
+                if (j > i) {
+                  const dx = px[j] - xi;
+                  const dy = py[j] - yi;
+                  const minDist = (ri + radius[j]) * 1.16; // Crisp visible spacing between every single shape!
+                  const d2 = dx * dx + dy * dy;
 
-        for (let gy = minY; gy <= maxY; gy++) {
-          const rowOff = gy * gridCols;
-          for (let gx = minX; gx <= maxX; gx++) {
-            let j = cellHead[rowOff + gx];
-            while (j !== -1) {
-              if (j > i) {
-                const dx = px[j] - xi;
-                const dy = py[j] - yi;
-                const d2 = dx * dx + dy * dy;
-                if (d2 < H2 && d2 > 0.0001) {
-                  const q = 1 - Math.sqrt(d2) * INV_H;
-                  const q2 = q * q;
-                  const q3 = q2 * q;
-                  density[i] += q2;
-                  density[j] += q2;
-                  nearDensity[i] += q3;
-                  nearDensity[j] += q3;
+                  if (d2 < minDist * minDist && d2 > 0.0001) {
+                    const dist = Math.sqrt(d2);
+                    const nx = dx / dist;
+                    const ny = dy / dist;
+                    const overlap = (minDist - dist) * 0.52;
+
+                    // Symmetric solid separation (particles NEVER crush or overlap each other!)
+                    px[i] -= nx * overlap;
+                    py[i] -= ny * overlap;
+                    px[j] += nx * overlap;
+                    py[j] += ny * overlap;
+
+                    if (doVelImpulse) {
+                      const rvx = vx[j] - vx[i];
+                      const rvy = vy[j] - vy[i];
+                      const vn = rvx * nx + rvy * ny;
+
+                      if (vn < 0) {
+                        // Crisp bouncy liquid/granular collision transfer
+                        const restitution = 0.34;
+                        const imp = -(1 + restitution) * vn * 0.5;
+                        vx[i] -= imp * nx;
+                        vy[i] -= imp * ny;
+                        vx[j] += imp * nx;
+                        vy[j] += imp * ny;
+
+                        // Gentle tangential spin on collision
+                        const vt = rvx * -ny + rvy * nx;
+                        vAngle[i] += vt * 0.004;
+                        vAngle[j] -= vt * 0.004;
+                      }
+                    }
+                  }
                 }
+                j = cellNext[j];
               }
-              j = cellNext[j];
             }
           }
         }
       }
 
-      // Pass B: Apply pressure displacement & fluid viscosity
-      const dt2 = dt * dt;
+      // 4. Crisp Wall, Floor & Visible Screen-Top Ceiling Bounce Physics!
       for (let i = 0; i < N; i++) {
-        const xi = px[i];
-        const yi = py[i];
-        const pi = STIFFNESS * (density[i] - REST_DENSITY);
-        const pni = NEAR_STIFFNESS * nearDensity[i];
+        const r = radius[i];
+        const leftWall = SIDE_PAD + r;
+        const rightWall = w - SIDE_PAD - r;
+        const floorY = h - r - 4;
+        const ceilingY = visibleCeilingY + r;
 
-        const cx = Math.max(0, Math.min(gridCols - 1, Math.floor(xi * INV_H)));
-        const cy = Math.max(0, Math.min(gridRows - 1, Math.floor(yi * INV_H)));
-
-        const minX = cx > 0 ? cx - 1 : 0;
-        const maxX = cx < gridCols - 1 ? cx + 1 : gridCols - 1;
-        const minY = cy > 0 ? cy - 1 : 0;
-        const maxY = cy < gridRows - 1 ? cy + 1 : gridRows - 1;
-
-        for (let gy = minY; gy <= maxY; gy++) {
-          const rowOff = gy * gridCols;
-          for (let gx = minX; gx <= maxX; gx++) {
-            let j = cellHead[rowOff + gx];
-            while (j !== -1) {
-              if (j > i) {
-                const dx = px[j] - xi;
-                const dy = py[j] - yi;
-                const d2 = dx * dx + dy * dy;
-                if (d2 < H2 && d2 > 0.0001) {
-                  const dist = Math.sqrt(d2);
-                  const q = 1 - dist * INV_H;
-                  const pj = STIFFNESS * (density[j] - REST_DENSITY);
-                  const pnj = NEAR_STIFFNESS * nearDensity[j];
-
-                  // Symmetric average pressure prevents explosion & keeps smooth fluid waves
-                  const press = (pi + pj) * 0.5 * q + (pni + pnj) * 0.5 * q * q;
-                  const disp = Math.min(6.0, Math.max(-2.2, press * dt2));
-                  const nx = dx / dist;
-                  const ny = dy / dist;
-
-                  const dpx = nx * disp;
-                  const dpy = ny * disp;
-
-                  px[i] -= dpx;
-                  py[i] -= dpy;
-                  px[j] += dpx;
-                  py[j] += dpy;
-
-                  // Velocity correction from relaxation + viscous cohesion
-                  const invDt = 0.52 / Math.max(0.004, dt);
-                  vx[i] -= dpx * invDt;
-                  vy[i] -= dpy * invDt;
-                  vx[j] += dpx * invDt;
-                  vy[j] += dpy * invDt;
-
-                  const rvx = vx[j] - vx[i];
-                  const rvy = vy[j] - vy[i];
-                  const visc = VISCOSITY * q;
-                  vx[i] += rvx * visc;
-                  vy[i] += rvy * visc;
-                  vx[j] -= rvx * visc;
-                  vy[j] -= rvy * visc;
-
-                  // Fluid vorticity spins the geometric shapes naturally
-                  const spin = (rvx * ny - rvy * nx) * 0.0022 * q;
-                  vAngle[i] += spin;
-                  vAngle[j] -= spin;
-                }
-              }
-              j = cellNext[j];
-            }
-          }
-        }
-      }
-
-      // 4. Container Wall & Top Ceiling Collision Physics!
-      for (let i = 0; i < N; i++) {
-        // Left & Right walls
-        if (px[i] < SIDE_PAD) {
-          px[i] = SIDE_PAD;
-          vx[i] = Math.abs(vx[i]) * 0.45;
-        } else if (px[i] > w - SIDE_PAD) {
-          px[i] = w - SIDE_PAD;
-          vx[i] = -Math.abs(vx[i]) * 0.45;
+        if (px[i] < leftWall) {
+          px[i] = leftWall;
+          vx[i] = Math.abs(vx[i]) * 0.55;
+        } else if (px[i] > rightWall) {
+          px[i] = rightWall;
+          vx[i] = -Math.abs(vx[i]) * 0.55;
         }
 
-        // Bottom ocean floor
         if (py[i] > floorY) {
           py[i] = floorY;
-          vy[i] = -Math.abs(vy[i]) * 0.22;
-          vx[i] *= 0.96;
+          if (vy[i] > 0) vy[i] = -vy[i] * 0.28;
+          vx[i] *= 0.965;
         }
 
-        // TOP CEILING COLLISION: energetic liquid splash ricochet along the upper roof!
-        if (py[i] < CEILING_Y) {
+        // VISIBLE TOP CEILING RICOCHET: energetic downward & sideways bounce (never sticks!)
+        if (py[i] <= ceilingY) {
           const impact = Math.abs(vy[i]);
-          py[i] = CEILING_Y;
-          vy[i] = impact * 0.44 + 45;
-          // Splash spray deflects horizontally along the ceiling
-          const sprayDir = vx[i] === 0 ? (tint[i] > 0.5 ? 1 : -1) : Math.sign(vx[i]);
-          vx[i] += sprayDir * impact * 0.36;
-          vAngle[i] += sprayDir * Math.min(12, impact * 0.015);
+          py[i] = ceilingY + 1;
+          vy[i] = Math.max(140, impact * 0.62); // Always rebounds cleanly downward!
+          const deflectDir = vx[i] === 0 ? (tint[i] > 0.5 ? 1 : -1) : Math.sign(vx[i]);
+          vx[i] += deflectDir * impact * 0.38;
+          vAngle[i] += deflectDir * Math.min(14, impact * 0.018);
         }
       }
     };
@@ -720,31 +669,46 @@ export default function FooterParticleOcean({
         return;
       }
 
-      syncBounds();
+      const footerRect = syncBounds();
       if (width <= 1 || height <= 1) return;
 
-      const rawDt = Math.min(0.032, Math.max(0.004, (now - lastTime) * 0.001));
+      const rawDt = Math.min(0.030, Math.max(0.005, (now - lastTime) * 0.001));
       lastTime = now;
       const elapsed = (now - startTime) * 0.001;
 
+      // Dynamic visible top ceiling: literally the top edge of the device viewport when scrolled into the footer!
+      const visibleCeilingY = Math.min(
+        height * 0.42,
+        Math.max(6, -footerRect.top + 6)
+      );
+
       if (!prefersReducedMotion) {
-        applyFrameImpulses();
-        // 2 lightweight sub-steps for crisp, stable incompressible liquid physics
+        // Consume transient scroll kick ONCE per frame (never holds particles stuck at the top!)
+        const kickNow = waveKickEnergy;
+        waveKickEnergy *= 0.32;
+        if (waveKickEnergy < 0.015) waveKickEnergy = 0;
+        if (kickNow > 0.02) {
+          randomWaveClock += 0.38 + kickNow * 0.45;
+        }
+
+        const doKeySplash = externalSplashRef.current > 0;
+        if (doKeySplash) externalSplashRef.current = 0;
+
+        // 2 smooth sub-steps; impulse only injected on the first sub-step
         const subDt = rawDt * 0.5;
-        stepPhysics(subDt, elapsed);
-        stepPhysics(subDt, elapsed + subDt);
+        stepPhysics(subDt, elapsed, visibleCeilingY, kickNow, doKeySplash);
+        stepPhysics(subDt, elapsed + subDt, visibleCeilingY, 0, false);
       }
 
       smoothColorMix += (colorModeRef.current - smoothColorMix) * 0.08;
 
       if (gl && program && vao && instBuf) {
-        // Pack instance buffer once per frame (~33KB upload)
         for (let i = 0; i < N; i++) {
           const o = i * 8;
           const speed = Math.hypot(vx[i], vy[i]);
-          const speedNorm = Math.min(1, speed / 540);
-          // Slightly soften opacity only when splashing behind upper form zone so text stays effortlessly legible
-          const topZoneFade = py[i] < height * 0.45 ? 0.55 + 0.45 * (py[i] / Math.max(1, height * 0.45)) : 1.0;
+          const speedNorm = Math.min(1, speed / 680);
+          // Gently soften only when flying directly over top inputs so form stays readable
+          const topFade = py[i] < height * 0.38 ? 0.64 + 0.36 * (py[i] / Math.max(1, height * 0.38)) : 1.0;
 
           instData[o] = px[i];
           instData[o + 1] = py[i];
@@ -753,7 +717,7 @@ export default function FooterParticleOcean({
           instData[o + 4] = shapeId[i];
           instData[o + 5] = tint[i];
           instData[o + 6] = speedNorm;
-          instData[o + 7] = topZoneFade;
+          instData[o + 7] = topFade;
         }
 
         gl.clearColor(0, 0, 0, 0);
@@ -770,12 +734,11 @@ export default function FooterParticleOcean({
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, N);
         gl.bindVertexArray(null);
       } else if (ctx2d) {
-        // Crisp Canvas2D fallback if WebGL2 is unavailable
         ctx2d.clearRect(0, 0, width, height);
         for (let i = 0; i < N; i++) {
-          const s = pSize[i] * 0.42;
+          const s = pSize[i] * 0.44;
           const isWhite = smoothColorMix > 0.5 || tint[i] > 0.65;
-          ctx2d.fillStyle = isWhite ? "rgba(255,255,255,0.82)" : "rgba(230,212,190,0.82)";
+          ctx2d.fillStyle = isWhite ? "rgba(255,255,255,0.88)" : "rgba(230,212,190,0.88)";
           ctx2d.save();
           ctx2d.translate(px[i], py[i]);
           ctx2d.rotate(angle[i]);

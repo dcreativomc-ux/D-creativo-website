@@ -25,6 +25,8 @@ export default function ServiciosPage() {
   const [sparkKey, setSparkKey] = useState(0);
   const prevActiveIdxRef = React.useRef(0);
   const serviceTabsRef = React.useRef<HTMLElement | null>(null);
+  const footerCurtainInnerRef = React.useRef<HTMLDivElement | null>(null);
+  const footerCurtainRef = React.useRef<HTMLDivElement | null>(null);
   const router = useRouter();
   const { triggerPageTransition, replayPreloader } = usePreloader();
   const { lang } = useLanguage();
@@ -113,10 +115,46 @@ export default function ServiciosPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [viewMode, prevSlide, nextSlide]);
 
+  // GPU-composited curtain reveal for the dark footer (safe for any viewport height and keeps Header intact)
+  useEffect(() => {
+    let rafId: number | null = null;
+
+    const updateCurtain = () => {
+      rafId = null;
+      const wrapper = footerCurtainRef.current;
+      const inner = footerCurtainInnerRef.current;
+      if (!wrapper || !inner) return;
+
+      const rect = wrapper.getBoundingClientRect();
+      const vh = window.innerHeight || 1;
+      // 0 when the top of the footer wrapper is just entering the bottom of the viewport,
+      // 1 once the footer wrapper top reaches the top of the viewport (fully revealed).
+      const progress = Math.min(Math.max((vh - rect.top) / vh, 0), 1);
+      const offsetY = (1 - progress) * -32; // starts slightly tucked under the white curtain
+      inner.style.transform = `translate3d(0, ${offsetY.toFixed(2)}%, 0)`;
+    };
+
+    const onScroll = () => {
+      if (rafId === null) {
+        rafId = requestAnimationFrame(updateCurtain);
+      }
+    };
+
+    updateCurtain();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
+
   const activeService = localizedServices[activeIndex];
 
   return (
-    <div className="min-h-screen w-full bg-[#f4f3ef] text-[#141314]">
+    <div className="relative min-h-screen w-full bg-[#141314] text-[#141314]">
+      <div className="relative z-10 bg-[#f4f3ef] shadow-[0_28px_70px_rgba(0,0,0,0.45)]">
       {/* Light Editorial Hero */}
       <section
         className="pt-32 sm:pt-40 pb-10 sm:pb-14 text-center"
@@ -213,7 +251,7 @@ export default function ServiciosPage() {
             mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"
           }`}
         >
-          {/* Single traveling active square that jumps out of the box in an arc and lands on the next */}
+          {/* Single traveling active square that dips downward in an arc and lands on the next */}
           <div
             aria-hidden="true"
             className="hidden lg:block pointer-events-none absolute top-0 left-0 h-full w-1/5 z-20 transition-transform duration-600 ease-[cubic-bezier(0.22,1,0.36,1)]"
@@ -223,7 +261,7 @@ export default function ServiciosPage() {
           >
             <span
               key={jumpKey}
-              className={`absolute top-4 right-4 block ${jumpKey > 0 ? "animate-square-arc-jump" : ""}`}
+              className={`absolute bottom-4 right-4 block ${jumpKey > 0 ? "animate-square-arc-jump-down" : ""}`}
             >
               <span
                 className="block h-3 w-3 bg-[#e6d4be] transition-transform duration-600 ease-[cubic-bezier(0.22,1,0.36,1)]"
@@ -233,14 +271,14 @@ export default function ServiciosPage() {
               />
             </span>
             {sparkKey > 0 && (
-              <span key={`sparks-${sparkKey}`} className="pointer-events-none absolute top-4 right-4 h-3 w-3">
+              <span key={`sparks-${sparkKey}`} className="pointer-events-none absolute bottom-4 right-4 h-3 w-3">
                 {[
-                  { char: "*", x: -16, y: -14 },
-                  { char: "·", x: 14, y: -18 },
-                  { char: "+", x: -22, y: -4 },
-                  { char: "°", x: 20, y: -6 },
-                  { char: "░", x: -6, y: -22 },
-                  { char: "·", x: 8, y: -10 },
+                  { char: "*", x: -16, y: 12 },
+                  { char: "·", x: 14, y: 16 },
+                  { char: "+", x: -22, y: 4 },
+                  { char: "°", x: 20, y: 6 },
+                  { char: "░", x: -6, y: 20 },
+                  { char: "·", x: 8, y: 10 },
                 ].map((sp, i) => (
                   <span
                     key={i}
@@ -268,10 +306,6 @@ export default function ServiciosPage() {
                 onClick={() => {
                   goToService(idx);
                   if (viewMode !== "carousel") setViewMode("carousel");
-                  serviceTabsRef.current?.scrollIntoView({
-                    behavior: "smooth",
-                    block: "start",
-                  });
                 }}
                 className={`group flex items-start justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-300 cursor-pointer ${
                   isActive
@@ -351,11 +385,8 @@ export default function ServiciosPage() {
             mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
           }`}
         >
-          {/* Left: Active Index Counter (centered on mobile & iPad portrait) */}
-          <div className="flex items-center justify-center lg:justify-start gap-3 self-center lg:self-auto">
-            <span className="shrink-0 whitespace-nowrap bg-[#141314] text-[#e6d4be] font-mono text-xs font-bold tracking-[0.16em] px-3.5 py-2 uppercase">
-              {activeService.number} / 0{SERVICES.length}
-            </span>
+          {/* Left: Active Service Title (centered on mobile & iPad portrait) */}
+          <div className="flex items-center justify-center lg:justify-start self-center lg:self-auto">
             <span className="font-mono text-xs tracking-[0.14em] text-[#141314] font-semibold uppercase">
               {activeService.title}
             </span>
@@ -363,49 +394,63 @@ export default function ServiciosPage() {
 
           {/* Center: Clickable Thumbnail Strip (sweeps out in grid mode) */}
           <div
-            className={`flex items-center justify-center gap-2.5 overflow-x-auto max-w-full py-1.5 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            className={`relative flex items-center justify-center max-w-full py-1.5 px-1 pb-8 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               viewMode === "carousel"
                 ? "opacity-100 scale-100 translate-y-0"
                 : "opacity-0 scale-95 -translate-y-2 pointer-events-none"
             }`}
             aria-hidden={viewMode !== "carousel"}
           >
-            {localizedServices.map((srv, idx) => {
-              const isActive = idx === activeIndex;
-              return (
-                <button
-                  key={srv.number}
-                  type="button"
-                  onClick={() => {
-                    goToService(idx);
-                    if (viewMode !== "carousel") setViewMode("carousel");
-                  }}
-                  aria-label={`Ver servicio ${srv.title}`}
-                  className="group flex flex-col items-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  <div
-                    className={`relative h-11 w-16 sm:h-12 sm:w-20 overflow-hidden border transition-all duration-300 ${
-                      isActive
-                        ? "border-[#141314] ring-1 ring-[#141314] scale-105 opacity-100"
-                        : "border-black/15 opacity-55 hover:opacity-90"
-                    }`}
+            <div className="relative flex items-center gap-2.5">
+              {localizedServices.map((srv, idx) => {
+                const isActive = idx === activeIndex;
+                return (
+                  <button
+                    key={srv.number}
+                    type="button"
+                    onClick={() => {
+                      goToService(idx);
+                      if (viewMode !== "carousel") setViewMode("carousel");
+                    }}
+                    aria-label={`Ver servicio ${srv.title}`}
+                    className="group flex flex-col items-center gap-1.5 cursor-pointer shrink-0"
                   >
-                    <Image
-                      src={srv.image}
-                      alt={srv.title}
-                      fill
-                      sizes="80px"
-                      className="object-cover"
-                    />
-                  </div>
-                  <span
-                    className={`h-1.5 w-1.5 transition-all duration-300 ${
-                      isActive ? "bg-[#141314] scale-100" : "bg-transparent scale-0"
-                    }`}
-                  />
-                </button>
-              );
-            })}
+                    <div
+                      className={`relative h-11 w-16 sm:h-12 sm:w-20 overflow-hidden border transition-all duration-300 ${
+                        isActive
+                          ? "border-[#141314] ring-1 ring-[#141314] scale-105 opacity-100"
+                          : "border-black/15 opacity-55 hover:opacity-90"
+                      }`}
+                    >
+                      <Image
+                        src={srv.image}
+                        alt={srv.title}
+                        fill
+                        sizes="80px"
+                        className="object-cover"
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+
+              {/* Single traveling black square under thumbnails that moves in a downward U-arc */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-3 left-0 h-1.5 transition-transform duration-600 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{
+                  width: `calc((100% - ${(localizedServices.length - 1) * 10}px) / ${localizedServices.length})`,
+                  transform: `translate3d(calc(${activeIndex * 100}% + ${activeIndex * 10}px), 0, 0)`,
+                }}
+              >
+                <span
+                  key={`thumb-u-${jumpKey}`}
+                  className={`mx-auto block h-1.5 w-1.5 bg-[#141314] ${
+                    jumpKey > 0 ? "animate-thumb-u-arc" : ""
+                  }`}
+                />
+              </div>
+            </div>
           </div>
 
           {/* Right: View Switcher & Prev / Next Arrows (centered on mobile & iPad portrait) */}
@@ -761,8 +806,22 @@ export default function ServiciosPage() {
         </section>
       )}
 
-      {/* Keep Footer Dark as Requested */}
-      <FooterSection />
+      </div>
+
+      {/* Curtain Reveal Footer (parallax GPU-composited, zero clipping, preserves Header behavior) */}
+      <div
+        ref={footerCurtainRef}
+        data-footer-boundary
+        className="relative z-0 overflow-hidden bg-[#141314]"
+      >
+        <div
+          ref={footerCurtainInnerRef}
+          className="will-change-transform"
+          style={{ transform: "translate3d(0, -32%, 0)" }}
+        >
+          <FooterSection />
+        </div>
+      </div>
     </div>
   );
 }

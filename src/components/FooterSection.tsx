@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import InteractiveCtaButton from "./InteractiveCtaButton";
 import HandsAsciiCanvas from "./HandsAsciiCanvas";
 import FingerSparksCanvas from "./FingerSparksCanvas";
+import FooterParticleOcean from "./FooterParticleOcean";
 import { useLanguage } from "@/context/LanguageContext";
 import { useColorPalette } from "@/context/ColorPaletteContext";
 
@@ -64,24 +65,8 @@ export default function FooterSection() {
   const [emailError, setEmailError] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
-  const [hoveredLetter, setHoveredLetter] = useState<number | null>(null);
-  const [autoLetter, setAutoLetter] = useState<number>(0);
 
-  // Infinite letter-by-letter glitch wave across the footer D-CREATIVO wordmark
-  useEffect(() => {
-    const wordLen = "D-CREATIVO".length;
-    let step = 0;
-    const interval = setInterval(() => {
-      if (step < wordLen) {
-        setAutoLetter(step);
-      } else {
-        setAutoLetter(-1); // brief calm pause before restarting
-      }
-      step = (step + 1) % (wordLen + 5);
-    }, 240);
-    return () => clearInterval(interval);
-  }, []);
-
+  const footerRef = useRef<HTMLElement | null>(null);
   const handsContainerRef = useRef<HTMLDivElement | null>(null);
   const leftHandRef = useRef<HTMLDivElement | null>(null);
   const rightHandRef = useRef<HTMLDivElement | null>(null);
@@ -189,12 +174,17 @@ export default function FooterSection() {
 
   return (
     <footer
-      className="relative w-full bg-[#141314] text-[#eeeeee] overflow-hidden flex flex-col justify-between pb-0 select-none"
+      ref={footerRef}
+      className="relative w-full bg-[#141314] text-[#eeeeee] border-t border-white/10 overflow-hidden flex flex-col justify-between pb-0 select-none"
       style={{
         minHeight: "100svh",
         paddingTop: "clamp(60px, 8vh, 96px)",
       }}
     >
+      {/* Full-height WebGL2 Fluid Particle Ocean — rests in bottom basin, surges & collides with top ceiling on scroll */}
+      <div className="pointer-events-none absolute inset-0 z-[12]">
+        <FooterParticleOcean footerRef={footerRef} splashTrigger={dSparkKey} />
+      </div>
       {/* Top 2-Columns Row: Newsletter on left, Contacts on right */}
       <div
         className="relative z-30 w-full"
@@ -421,7 +411,7 @@ export default function FooterSection() {
       {/* Middle Section: Michelangelo Hands ASCII Art & Dead-Center Copyright */}
       <div
         ref={handsContainerRef}
-        className="relative my-auto h-[260px] w-full overflow-hidden sm:h-[420px] md:h-[480px] lg:h-[520px]"
+        className="relative z-20 my-auto h-[260px] w-full overflow-hidden sm:h-[380px] md:h-[430px] lg:h-[460px]"
       >
         {/* Left Hand: Pure white ASCII Art reaching towards center */}
         <div
@@ -486,35 +476,16 @@ export default function FooterSection() {
         </div>
       </div>
 
-      {/* Bottom interactive watermark */}
-      <div className="relative z-0 w-full overflow-hidden pointer-events-none select-none text-center pt-6 sm:pt-8 pb-12 sm:pb-4">
-        <h1
-          className="footer-wordmark pointer-events-auto cursor-crosshair text-[16.2vw] font-black tracking-[-0.05em] leading-[0.76] text-[#242426] uppercase"
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            textTransform: "none",
-          }}
-          aria-label="D-CREATIVO"
-          onPointerLeave={() => setHoveredLetter(null)}
-        >
-          {Array.from("D-CREATIVO").map((letter, index) => {
-            const activeIdx = hoveredLetter !== null ? hoveredLetter : autoLetter;
-            const distance = activeIdx < 0 ? Infinity : Math.abs(activeIdx - index);
-            const effectClass = distance === 0 ? "footer-wordmark-glyph-active" : distance === 1 ? "footer-wordmark-glyph-near" : "";
-
-            return (
-              <span
-                key={`${letter}-${index}`}
-                aria-hidden="true"
-                data-glyph={letter}
-                className={`footer-wordmark-glyph ${effectClass}`}
-                onPointerEnter={() => setHoveredLetter(index)}
-              >
-                {letter}
-              </span>
-            );
-          })}
-        </h1>
+      {/* Bottom Particle Ocean Basin (D-CREATIVO monumental wordmark moved to Hero) */}
+      <div
+        aria-hidden="true"
+        className="relative z-[16] w-full h-[210px] sm:h-[250px] md:h-[285px] pointer-events-none select-none flex items-end justify-center pb-5"
+      >
+        <div className="pointer-events-none px-4 py-1.5 bg-[#141314]/80 border border-white/15 backdrop-blur-sm">
+          <span className="font-mono text-[10px] tracking-[0.22em] uppercase text-[#e6d4be]/90">
+            {lang === "es" ? "↓ DESLIZA PARA AGITAR EL OCÉANO ↓" : "↓ SCROLL TO STIR THE OCEAN ↓"}
+          </span>
+        </div>
       </div>
     </footer>
   );

@@ -8,6 +8,12 @@ interface AsciiCanvasProps {
   imageSrc?: string;
   cellSize?: number;
   className?: string;
+  /** Optional 0..1 ref driving scroll-based vortex assembly of the Thinker (defaults to 1 = fully formed). */
+  assemblyProgressRef?: React.MutableRefObject<number>;
+  /** Optional smoothed mouse parallax (-1..1) for synchronized 3D foreground depth. */
+  parallaxRef?: React.MutableRefObject<{ x: number; y: number }>;
+  /** Horizontally center the Thinker sculpture within its container instead of left-biased hero split. */
+  alignCenter?: boolean;
 }
 
 interface AsciiPoint {
@@ -15,6 +21,10 @@ interface AsciiPoint {
   y: number;
   origX: number;
   origY: number;
+  scatterX: number;
+  scatterY: number;
+  scatterTwist: number;
+  assembleDelay: number;
   col: number;
   row: number;
   baseChar: string;
@@ -75,10 +85,18 @@ const MATRIX_GLYPHS = [
 
 const EMBED_WORD = "D-CREATIVO";
 
+// Density symbols from light to dark: dots, stars, geometric glyphs
+const DENSITY_CHARS = [
+  " ", "·", "•", "⚹", "+", "✱", "◇", "❖", "✦", "✱", "✧", "❖", "⚹"
+];
+
 export default function AsciiCanvas({
   imageSrc = "/thinker-bulb.jpg",
   cellSize = 6.5,
   className = "",
+  assemblyProgressRef,
+  parallaxRef,
+  alignCenter = false,
 }: AsciiCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -89,11 +107,6 @@ export default function AsciiCanvas({
   useEffect(() => {
     colorModeRef.current = colorMode;
   }, [colorMode]);
-
-  // Density symbols from light to dark: dots, stars, geometric glyphs, and shading blocks (░, ▒, ▓, ■)
-  const densityChars = [
-    " ", "·", "•", "⚹", "+", "✱", "◇", "❖", "✦", "✱", "✧", "❖", "⚹"
-  ];
 
   useEffect(() => {
     if (isLoading) return;
@@ -107,6 +120,16 @@ export default function AsciiCanvas({
 
     let animationFrameId: number;
     let isRunning = true;
+    let isInViewport = true;
+    let smoothAssembly = assemblyProgressRef ? assemblyProgressRef.current : 1;
+
+    const visibilityObserver = new IntersectionObserver(
+      (entries) => {
+        isInViewport = entries[0]?.isIntersecting ?? true;
+      },
+      { rootMargin: "140px" }
+    );
+    visibilityObserver.observe(container);
 
     let cachedPoints: AsciiPoint[] = [];
     let lastWidth = 0;
@@ -166,8 +189,10 @@ export default function AsciiCanvas({
         drawHeight = drawWidth / imgAspect;
       }
 
-      // Moderately shifted to the left with balanced breathing room
-      const destX = Math.max(0, (targetWidth - drawWidth) * 0.35);
+      // Center symmetrically when alignCenter is active, otherwise keep original slight-left balance
+      const destX = alignCenter
+        ? Math.max(0, (targetWidth - drawWidth) * 0.5)
+        : Math.max(0, (targetWidth - drawWidth) * 0.35);
       const destY = verticalPadding + (availableHeight - drawHeight) * 0.5;
 
       // Maintain consistent glyph resolution on narrow/portrait viewports (iPad vertical & phone)
@@ -232,13 +257,32 @@ export default function AsciiCanvas({
           brightness = Math.min(1, Math.pow(brightness, 0.82) * 1.18);
 
           const charIndex = Math.min(
-            Math.floor(brightness * densityChars.length),
-            densityChars.length - 1
+            Math.floor(brightness * DENSITY_CHARS.length),
+            DENSITY_CHARS.length - 1
           );
-          const char = densityChars[charIndex] || ".";
+          const char = DENSITY_CHARS[charIndex] || ".";
 
           const posX = destX + c * effectiveCellSize + effectiveCellSize / 2;
           const posY = destY + r * effectiveCellSize + effectiveCellSize / 2;
+
+          // Deterministic organic vortex scatter origin for scroll-driven Thinker assembly
+          const hash1 = Math.sin(c * 12.9898 + r * 78.233) * 43758.5453;
+          const rnd1 = hash1 - Math.floor(hash1);
+          const hash2 = Math.sin(c * 39.346 + r * 11.135) * 24634.6345;
+          const rnd2 = hash2 - Math.floor(hash2);
+
+          const figureCx = destX + drawWidth * 0.5;
+          const figureCy = destY + drawHeight * 0.52;
+          const baseAngle = Math.atan2(posY - figureCy, posX - figureCx) + (rnd1 - 0.5) * 1.4;
+          const scatterDist = (Math.max(drawWidth, drawHeight) * (0.28 + rnd2 * 0.72));
+          const scatterX = figureCx + Math.cos(baseAngle) * scatterDist;
+          const scatterY = figureCy + Math.sin(baseAngle) * scatterDist * 0.85 - 40 * (1 - r / rows);
+
+          // Assemble bottom-to-top + silhouette-to-core, with the lightbulb crowning last
+          const heightNorm = 1 - r / Math.max(1, rows); // 0 at base, 1 at top bulb
+          const assembleDelay = isBulb
+            ? 0.28 + rnd1 * 0.22
+            : Math.min(0.42, heightNorm * 0.26 + rnd1 * 0.16);
 
           if (isBulb) {
             if (posX < bulbMinX) bulbMinX = posX;
@@ -252,6 +296,10 @@ export default function AsciiCanvas({
             y: posY,
             origX: posX,
             origY: posY,
+            scatterX,
+            scatterY,
+            scatterTwist: (rnd2 - 0.5) * 2.1,
+            assembleDelay,
             col: c,
             row: r,
             baseChar: char,
@@ -372,11 +420,13 @@ export default function AsciiCanvas({
     };
 
     const handlePointerDown = (e: PointerEvent) => {
+      if (assemblyProgressRef && smoothAssembly < 0.6) return;
       e.stopPropagation();
       triggerWaveAt(e.clientX, e.clientY);
     };
 
     const handleGlobalPointerDown = (e: PointerEvent) => {
+      if (assemblyProgressRef && smoothAssembly < 0.6) return;
       const rect = container.getBoundingClientRect();
       if (
         e.clientX >= rect.left - 40 &&
@@ -406,6 +456,17 @@ export default function AsciiCanvas({
     const render = () => {
       if (!isRunning) return;
 
+      if (!isInViewport) {
+        animationFrameId = requestAnimationFrame(render);
+        return;
+      }
+
+      const targetAssembly = assemblyProgressRef ? assemblyProgressRef.current : 1;
+      smoothAssembly += (targetAssembly - smoothAssembly) * 0.14;
+      if (Math.abs(targetAssembly - smoothAssembly) < 0.001) {
+        smoothAssembly = targetAssembly;
+      }
+
       const rect = container.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const targetWidth = Math.floor(rect.width);
@@ -430,9 +491,27 @@ export default function AsciiCanvas({
 
         if (cachedPoints.length > 0) {
           ctx.clearRect(0, 0, targetWidth, targetHeight);
+
+          // Skip point pass entirely while dissolved in Act 1 for zero wasted CPU
+          if (smoothAssembly <= 0.015) {
+            animationFrameId = requestAnimationFrame(render);
+            return;
+          }
+
           ctx.font = `600 ${activeCellSize}px var(--font-geist-mono), monospace`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
+
+          // Subtle synchronized 3D depth parallax offset
+          const pxOffset = parallaxRef ? -parallaxRef.current.x * 18 : 0;
+          const pyOffset = parallaxRef ? -parallaxRef.current.y * 12 : 0;
+          const isAssembling = smoothAssembly < 0.992;
+
+          // Automatic warm golden bulb ignition pulse right as Thinker completes formation
+          const autoBulbPulse =
+            assemblyProgressRef && smoothAssembly > 0.72 && smoothAssembly < 0.985
+              ? Math.sin(((smoothAssembly - 0.72) / 0.265) * Math.PI) * 0.65
+              : 0;
 
           if (appliedColorMode !== colorModeRef.current) {
             if (!hasPendingColorWave) {
@@ -488,33 +567,73 @@ export default function AsciiCanvas({
           // Hover detection for the Edison bulb (foco)
           let isHoveringBulb = false;
           if (mouseX >= 0 && mouseY >= 0 && bulbBounds.radius > 0) {
-            const distToBulb = Math.hypot(mouseX - bulbBounds.centerX, mouseY - bulbBounds.centerY);
+            const adjMouseX = mouseX - pxOffset;
+            const adjMouseY = mouseY - pyOffset;
+            const distToBulb = Math.hypot(adjMouseX - bulbBounds.centerX, adjMouseY - bulbBounds.centerY);
             if (
               distToBulb <= bulbBounds.radius ||
-              (mouseX >= bulbBounds.minX - 16 &&
-                mouseX <= bulbBounds.maxX + 16 &&
-                mouseY >= bulbBounds.minY - 24 &&
-                mouseY <= bulbBounds.maxY + 15)
+              (adjMouseX >= bulbBounds.minX - 16 &&
+                adjMouseX <= bulbBounds.maxX + 16 &&
+                adjMouseY >= bulbBounds.minY - 24 &&
+                adjMouseY <= bulbBounds.maxY + 15)
             ) {
               isHoveringBulb = true;
             }
           }
 
-          // Smooth warm glow transition (organic incandescent heating/cooling)
-          const targetBulbGlow = isHoveringBulb ? 1.0 : 0.0;
+          // Smooth warm glow transition (organic incandescent heating/cooling + formation ignition)
+          const targetBulbGlow = Math.max(isHoveringBulb && smoothAssembly > 0.7 ? 1.0 : 0.0, autoBulbPulse);
           bulbGlowProgress += (targetBulbGlow - bulbGlowProgress) * 0.12;
 
-          // 3. Render ASCII Points with Matrix stream & hover dynamics
+          // 3. Render ASCII Points with Scroll Vortex Assembly, Matrix stream & hover dynamics
           const numPoints = cachedPoints.length;
           for (let i = 0; i < numPoints; i++) {
             const pt = cachedPoints[i];
-            let posX = pt.origX;
-            let posY = pt.origY;
+            let posX = pt.origX + pxOffset;
+            let posY = pt.origY + pyOffset;
             let alpha = pt.baseAlpha;
             let r = pt.colorR;
             let g = pt.colorG;
             let b = pt.colorB;
             let displayChar = pt.currentChar;
+
+            if (isAssembling) {
+              const span = Math.max(0.18, 1 - pt.assembleDelay);
+              const localRaw = (smoothAssembly - pt.assembleDelay) / span;
+              if (localRaw <= 0.005) continue;
+              const clamped = localRaw >= 1 ? 1 : localRaw;
+              // Quintic out ease for magnetic snap-into-place feel
+              const inv = 1 - clamped;
+              const eased = 1 - inv * inv * inv * inv;
+              const remain = 1 - eased;
+
+              // Curved vortex arc trajectory into final silhouette coordinates
+              const dx = pt.scatterX - pt.origX;
+              const dy = pt.scatterY - pt.origY;
+              const swirl = remain * pt.scatterTwist;
+              const cosS = Math.cos(swirl);
+              const sinS = Math.sin(swirl);
+              const rx = dx * cosS - dy * sinS;
+              const ry = dx * sinS + dy * cosS;
+
+              posX = pt.origX + rx * remain + pxOffset;
+              posY = pt.origY + ry * remain + pyOffset;
+
+              // Fade in gracefully while flying + luminous lock-in flash right as point snaps home
+              const lockFlash = clamped > 0.72 && clamped < 0.99 ? Math.sin(((clamped - 0.72) / 0.27) * Math.PI) : 0;
+              alpha = pt.baseAlpha * Math.min(1, clamped * 1.35) + lockFlash * 0.35;
+
+              // Rapid Matrix glyph decoding while particles converge
+              if (clamped < 0.82) {
+                const glyphIdx = Math.abs(Math.floor(now * 0.018 + pt.col * 7 + pt.row * 13)) % MATRIX_GLYPHS.length;
+                displayChar = MATRIX_GLYPHS[glyphIdx];
+              }
+              if (lockFlash > 0.05) {
+                r = Math.min(255, Math.round(r + (255 - r) * lockFlash * 0.65));
+                g = Math.min(255, Math.round(g + (244 - g) * lockFlash * 0.65));
+                b = Math.min(255, Math.round(b + (226 - b) * lockFlash * 0.65));
+              }
+            }
 
             // Check Matrix rain stream
             for (let s = 0; s < matrixStreams.length; s++) {
@@ -604,9 +723,9 @@ export default function AsciiCanvas({
             }
 
             // Brush the statue with the opposite palette color while preserving the wave motion.
-            if (mouseX >= 0 && mouseY >= 0) {
-              const dx = mouseX - pt.origX;
-              const dy = mouseY - pt.origY;
+            if (mouseX >= 0 && mouseY >= 0 && smoothAssembly > 0.65) {
+              const dx = mouseX - (pt.origX + pxOffset);
+              const dy = mouseY - (pt.origY + pyOffset);
               const dist = Math.sqrt(dx * dx + dy * dy);
 
               if (dist < mouseRadius) {
@@ -760,13 +879,14 @@ export default function AsciiCanvas({
 
     return () => {
       isRunning = false;
+      visibilityObserver.disconnect();
       container.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("pointerdown", handleGlobalPointerDown);
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseleave", handleMouseLeave);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [imageSrc, cellSize, isLoading, togglePalette]);
+  }, [imageSrc, cellSize, isLoading, togglePalette, assemblyProgressRef, parallaxRef, alignCenter]);
 
   return (
     <div

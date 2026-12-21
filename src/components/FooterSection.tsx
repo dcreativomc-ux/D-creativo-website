@@ -5,6 +5,7 @@ import InteractiveCtaButton from "./InteractiveCtaButton";
 import HandsAsciiCanvas from "./HandsAsciiCanvas";
 import FingerSparksCanvas from "./FingerSparksCanvas";
 import { useLanguage } from "@/context/LanguageContext";
+import { useColorPalette } from "@/context/ColorPaletteContext";
 
 const NAME_REGEX = /^[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ\s]+$/;
 const EMAIL_REGEX =
@@ -33,6 +34,30 @@ function validateEmail(value: string): string | null {
 
 export default function FooterSection() {
   const { lang } = useLanguage();
+  const { togglePalette } = useColorPalette();
+  const [isDKeyPressed, setIsDKeyPressed] = useState(false);
+  const [dSparkKey, setDSparkKey] = useState(0);
+
+  // Visually depress the 3D "D" keycap and drop ASCII sparks on keyboard D press
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.matches("input, textarea, select, [contenteditable='true']")) return;
+      if (e.key.toLowerCase() === "d") {
+        setIsDKeyPressed(true);
+        setDSparkKey((k) => k + 1);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "d") setIsDKeyPressed(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, []);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
@@ -324,10 +349,69 @@ export default function FooterSection() {
                   </svg>
                 </a>
               </div>
-              <span className="hidden sm:flex items-center gap-2.5 font-mono text-sm text-[#999999]">
-                <span className="border border-white/20 bg-[#262628] px-2 py-0.5 text-xs text-[#ffffff]">D</span>
-                cambiar colores
-              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  togglePalette();
+                  setDSparkKey((k) => k + 1);
+                }}
+                onPointerDown={() => setIsDKeyPressed(true)}
+                onPointerUp={() => setIsDKeyPressed(false)}
+                onPointerLeave={() => setIsDKeyPressed(false)}
+                aria-label={lang === "es" ? "Presiona D para cambiar colores" : "Press D to switch colors"}
+                className="group relative flex flex-col items-center gap-2 font-mono text-[10px] tracking-[0.18em] uppercase text-[#88888a] hover:text-[#e6d4be] transition-colors cursor-pointer select-none"
+              >
+                {/* Sculpted matte-black mechanical keycap (clean, zero LED glow) */}
+                <span className="relative flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#080809] p-[2px] shadow-[inset_0_2px_4px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.06)]">
+                  {/* Keycap body (travels down physically on press) */}
+                  <span
+                    className={`relative z-10 flex h-full w-full items-center justify-center rounded-[10px] bg-gradient-to-b from-[#343438] via-[#202023] to-[#111113] p-[6px] transition-transform duration-100 ease-out ${
+                      isDKeyPressed
+                        ? "translate-y-[2px] scale-[0.97] shadow-[inset_0_1px_1px_rgba(255,255,255,0.14),0_1px_2px_rgba(0,0,0,0.9)]"
+                        : "translate-y-0 scale-100 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2),inset_0_-2px_4px_rgba(0,0,0,0.8),0_2px_4px_rgba(0,0,0,0.9)]"
+                    }`}
+                  >
+                    {/* Concave sculpted top dish */}
+                    <span className="flex h-full w-full items-center justify-center rounded-[7px] bg-gradient-to-b from-[#232326] via-[#2d2d31] to-[#3a3a3f] shadow-[inset_0_3px_6px_rgba(0,0,0,0.65),inset_0_-1px_1px_rgba(255,255,255,0.12)] font-sans text-sm font-semibold tracking-tight text-[#e6d4be]/90 group-hover:text-[#ffffff] transition-colors">
+                      D
+                    </span>
+                  </span>
+
+                  {/* Falling ASCII particles dropped with gravity toward the hands */}
+                  {dSparkKey > 0 && (
+                    <span
+                      key={dSparkKey}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-1/2 top-full z-40"
+                    >
+                      {[
+                        { char: "*", x: -28, y: 120, delay: "0ms" },
+                        { char: "·", x: 18, y: 145, delay: "40ms" },
+                        { char: "+", x: -46, y: 165, delay: "70ms" },
+                        { char: "°", x: 34, y: 130, delay: "90ms" },
+                        { char: "░", x: -8, y: 185, delay: "120ms" },
+                        { char: "✦", x: -62, y: 140, delay: "30ms" },
+                        { char: "·", x: 8, y: 160, delay: "150ms" },
+                      ].map((sp, i) => (
+                        <span
+                          key={i}
+                          className="absolute left-0 top-0 font-mono text-[11px] leading-none text-[#e6d4be] animate-keycap-ascii-fall"
+                          style={
+                            {
+                              "--kx": `${sp.x}px`,
+                              "--ky": `${sp.y}px`,
+                              animationDelay: sp.delay,
+                            } as React.CSSProperties
+                          }
+                        >
+                          {sp.char}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </span>
+                <span className="leading-none">{lang === "es" ? "cambiar color" : "switch color"}</span>
+              </button>
             </div>
           </div>
 

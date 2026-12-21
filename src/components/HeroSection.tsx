@@ -107,7 +107,7 @@ export default function HeroSection() {
       mp.x += (tm.x - mp.x) * 0.068;
       mp.y += (tm.y - mp.y) * 0.068;
 
-      const exitFade = 1 - smoothstep(0.84, 0.98, smoothScroll);
+      const exitFade = 1 - smoothstep(0.68, 0.96, smoothScroll);
 
       // 3. Architectural crosshair `+` reticle row (subtle 3D parallax + scroll spin)
       for (let i = 0; i < 5; i++) {
@@ -120,8 +120,8 @@ export default function HeroSection() {
         ch.style.opacity = opacity.toFixed(3);
       }
 
-      // 4. Act 1 Monumental D-CREATIVO kinetic letter transformation (0.04 -> 0.28)
-      const wordMorph = smoothstep(0.04, 0.28, smoothScroll);
+      // 4. Act 1 Monumental D-CREATIVO kinetic letter transformation (0.04 -> 0.30)
+      const wordMorph = smoothstep(0.04, 0.30, smoothScroll);
       if (brandWrapRef.current) {
         const microPx = -mp.x * 11 * (1 - wordMorph);
         const microPy = -mp.y * 6 * (1 - wordMorph);
@@ -168,15 +168,15 @@ export default function HeroSection() {
         scrollCueRef.current.style.pointerEvents = cueOut < 0.6 ? "auto" : "none";
       }
 
-      // 6. Luminous vertical spotlight behind the assembled Thinker (holds across 0.44 -> 0.84 dwell!)
+      // 6. Luminous vertical spotlight behind the assembled Thinker (peaks cleanly at 0.48 -> 0.64, then slowly fades)
       if (beamRef.current) {
-        const beamIn = smoothstep(0.22, 0.48, smoothScroll) * exitFade;
-        beamRef.current.style.opacity = (beamIn * 0.88).toFixed(3);
+        const beamIn = smoothstep(0.24, 0.50, smoothScroll) * exitFade;
+        beamRef.current.style.opacity = (beamIn * 0.84).toFixed(3);
         beamRef.current.style.transform = `translate3d(${(-mp.x * 24).toFixed(2)}px, 0, 0) scaleX(${(0.75 + beamIn * 0.25).toFixed(3)})`;
       }
 
-      // 7. Act 2 Editorial Manifesto (enters 0.30 -> 0.50, holds vividly through 0.84, fades out 0.84 -> 0.98)
-      const act2Vis = smoothstep(0.26, 0.35, smoothScroll) * exitFade;
+      // 7. Act 2 Editorial Manifesto (enters 0.30 -> 0.50, holds through peak, then slowly dissolves 0.68 -> 0.96)
+      const act2Vis = smoothstep(0.28, 0.38, smoothScroll) * exitFade;
       if (act2BlockRef.current) {
         act2BlockRef.current.style.opacity = act2Vis.toFixed(3);
       }
@@ -184,8 +184,8 @@ export default function HeroSection() {
       for (let i = 0; i < 4; i++) {
         const line = leftLineRefs.current[i];
         if (!line) continue;
-        const start = 0.28 + i * 0.04;
-        const end = start + 0.13;
+        const start = 0.30 + i * 0.04;
+        const end = start + 0.14;
         const lt = smoothstep(start, end, smoothScroll);
         const yPct = (1 - lt) * 115;
         const skew = (1 - lt) * 4;
@@ -196,8 +196,8 @@ export default function HeroSection() {
       for (let i = 0; i < 2; i++) {
         const line = rightLineRefs.current[i];
         if (!line) continue;
-        const start = 0.34 + i * 0.045;
-        const end = start + 0.13;
+        const start = 0.36 + i * 0.045;
+        const end = start + 0.14;
         const lt = smoothstep(start, end, smoothScroll);
         const yPct = (1 - lt) * 115;
         line.style.transform = `translate3d(0, ${yPct.toFixed(2)}%, 0)`;
@@ -205,9 +205,10 @@ export default function HeroSection() {
       }
 
       if (ctaWrapRef.current) {
-        const ctaT = smoothstep(0.42, 0.54, smoothScroll) * exitFade;
+        const ctaIn = smoothstep(0.44, 0.56, smoothScroll);
+        const ctaT = ctaIn * exitFade;
         ctaWrapRef.current.style.opacity = ctaT.toFixed(3);
-        ctaWrapRef.current.style.transform = `translate3d(0, ${((1 - Math.min(1, smoothstep(0.42, 0.54, smoothScroll))) * 24).toFixed(2)}px, 0)`;
+        ctaWrapRef.current.style.transform = `translate3d(0, ${((1 - ctaIn) * 24).toFixed(2)}px, 0)`;
         ctaWrapRef.current.style.pointerEvents = ctaT > 0.4 ? "auto" : "none";
       }
 
@@ -230,8 +231,8 @@ export default function HeroSection() {
   const handleScrollToThinker = () => {
     const el = runwayRef.current;
     if (!el) return;
-    // Land squarely in the middle of the Thinker dwell showcase zone (~58%)
-    const targetY = el.offsetTop + (el.offsetHeight - window.innerHeight) * 0.58;
+    // Land squarely at the Thinker peak showcase (~54%)
+    const targetY = el.offsetTop + (el.offsetHeight - window.innerHeight) * 0.54;
     window.scrollTo({ top: targetY, behavior: "smooth" });
   };
 
@@ -265,7 +266,7 @@ export default function HeroSection() {
     <section
       ref={runwayRef}
       aria-label="Hero D-CREATIVO"
-      className="relative w-full h-[400svh] sm:h-[430svh] bg-[#141314] text-[#eeeeee] select-none"
+      className="relative w-full h-[300svh] sm:h-[320svh] bg-[#141314] text-[#eeeeee] select-none"
     >
       {/* Sticky full-viewport stage driven smoothly by scroll & 3D mouse depth */}
       <div className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#141314]">
@@ -360,18 +361,13 @@ export default function HeroSection() {
             </h1>
           </div>
 
-          {/* Scroll to explore cue (bottom-right, razor sharp 90° aesthetic) */}
-          <div className="mt-3 sm:mt-4 flex items-center justify-between">
-            <span className="hidden sm:inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.22em] uppercase text-[#8e8d8e]">
-              <span className="inline-block h-1.5 w-1.5 bg-[#e6d4be]" />
-              {lang === "es" ? "ESTUDIO CREATIVO DIGITAL" : "DIGITAL CREATIVE STUDIO"}
-            </span>
-
+          {/* Scroll to explore cue (bottom-right, clean Lusion layout) */}
+          <div className="mt-3 sm:mt-4 flex items-center justify-end">
             <button
               ref={scrollCueRef}
               type="button"
               onClick={handleScrollToThinker}
-              className="group ml-auto flex items-center gap-3 font-mono text-[11px] sm:text-xs font-medium tracking-[0.22em] uppercase text-[#eeeeee]/85 hover:text-[#e6d4be] transition-colors cursor-pointer pointer-events-auto will-change-transform"
+              className="group flex items-center gap-3 font-mono text-[11px] sm:text-xs font-medium tracking-[0.22em] uppercase text-[#eeeeee]/85 hover:text-[#e6d4be] transition-colors cursor-pointer pointer-events-auto will-change-transform"
             >
               <span>{lang === "es" ? "SCROLL PARA EXPLORAR" : "SCROLL TO EXPLORE"}</span>
               <span

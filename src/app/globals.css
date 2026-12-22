@@ -234,6 +234,89 @@ body {
   transform: translateY(0.025em) rotate(1deg);
 }
 
+/* Electric shatter & magnetic reform on the center copyright letters when lightning strikes */
+.footer-shatter-char {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+@keyframes copyrightCharShatter {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  12% {
+    opacity: 1;
+    color: #fffaf0;
+    transform: translate3d(calc(var(--sx) * -0.18), calc(var(--sy) * -0.15), 0) rotate(calc(var(--sr) * -0.12)) scale(1.03);
+  }
+  24% {
+    opacity: 0.72;
+    color: #e6d4be;
+    transform: translate3d(var(--sx), var(--sy), 0) rotate(var(--sr)) scale(0.95);
+  }
+  40% {
+    opacity: 0.45;
+    color: #f4ebe0;
+    transform: translate3d(calc(var(--sx) * 0.92), calc(var(--sy) * 0.88), 0) rotate(calc(var(--sr) * 0.9)) scale(0.93);
+  }
+  56% {
+    opacity: 0.9;
+    color: #f7efe4;
+    transform: translate3d(calc(var(--sx) * 0.32), calc(var(--sy) * 0.28), 0) rotate(calc(var(--sr) * 0.28)) scale(0.98);
+  }
+  78% {
+    opacity: 1;
+    color: #e6d4be;
+    transform: translate3d(calc(var(--sx) * -0.05), calc(var(--sy) * -0.04), 0) rotate(calc(var(--sr) * -0.04)) scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+.footer-copyright-charge.is-copyright-electrified .footer-shatter-char {
+  animation: copyrightCharShatter 760ms cubic-bezier(0.22, 1, 0.36, 1) var(--sd, 0ms) both;
+}
+
+/* Kinetic electric slice glitch for Home client logos on hover (zero boxes, GPU only) */
+@keyframes brandLogoGlitchA {
+  0%, 100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+    clip-path: inset(0 0 100% 0);
+  }
+  20% {
+    opacity: 0.75;
+    transform: translate3d(-5px, -1px, 0);
+    clip-path: inset(8% 0 58% 0);
+  }
+  45% {
+    opacity: 0.5;
+    transform: translate3d(4px, 1px, 0);
+    clip-path: inset(52% 0 16% 0);
+  }
+  70% {
+    opacity: 0.65;
+    transform: translate3d(-2px, 0, 0);
+    clip-path: inset(28% 0 42% 0);
+  }
+  90% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+    clip-path: inset(100% 0 0 0);
+  }
+}
+
+.brand-logo-item.is-brand-ignited .brand-logo-ghost-a {
+  animation: brandLogoGlitchA 360ms steps(2, end) 1;
+}
+
+.brand-logo-item.is-brand-ignited .brand-logo-ghost-b {
+  animation: brandLogoGlitchA 360ms steps(2, end) 60ms 1 reverse;
+}
+
 /* Orange Block Reveal for Headline */
 @keyframes orangeBlockSweep {
   0% {

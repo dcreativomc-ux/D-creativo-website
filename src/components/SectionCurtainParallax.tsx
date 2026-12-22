@@ -34,7 +34,8 @@ export default function SectionCurtainParallax({
         1
       );
       const offsetY = exitProgress * 18;
-      inner.style.transform = `translate3d(0, ${offsetY.toFixed(2)}%, 0)`;
+      inner.style.transform =
+        offsetY > 0.01 ? `translate3d(0, ${offsetY.toFixed(2)}%, 0)` : "none";
     };
 
     const onScroll = () => {
@@ -54,11 +55,10 @@ export default function SectionCurtainParallax({
   }, []);
 
   return (
-    <div ref={wrapperRef} className="relative z-0 overflow-hidden bg-[#141314]">
+    <div ref={wrapperRef} className="relative z-0 overflow-x-clip bg-[#141314]">
       <div
         ref={innerRef}
         className="will-change-transform"
-        style={{ transform: "translate3d(0, 0%, 0)" }}
       >
         {children}
       </div>

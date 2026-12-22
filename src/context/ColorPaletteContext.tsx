@@ -24,7 +24,7 @@ export function ColorPaletteProvider({ children }: { children: React.ReactNode }
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target?.matches("input, textarea, select, [contenteditable='true']")) return;
-      if (event.key.toLowerCase() === "d") togglePalette();
+      if (event.key?.toLowerCase() === "d") togglePalette();
     };
 
     window.addEventListener("keydown", handleKeyDown);

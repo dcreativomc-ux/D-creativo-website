@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Maximize2, X } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Maximize2, X } from "lucide-react";
 import { PerspectiveGallery } from "@/components/ui/perspective-gallery";
 import PageCurlLightbox from "@/components/PageCurlLightbox";
 import type { PortfolioProject } from "@/data/portfolio";
@@ -22,11 +22,14 @@ export default function PortfolioProjectModal({
   const { lang } = useLanguage();
   const router = useRouter();
   const { triggerPageTransition } = usePreloader();
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const detailsRef = useRef<HTMLDivElement | null>(null);
   const [cachedProject, setCachedProject] = useState<PortfolioProject | null>(
     project
   );
   const [isVisible, setIsVisible] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [hasScrolledToInfo, setHasScrolledToInfo] = useState(false);
 
   const renderedProject = project ?? cachedProject;
 
@@ -36,6 +39,8 @@ export default function PortfolioProjectModal({
       const outerRaf = requestAnimationFrame(() => {
         setCachedProject(project);
         setLightboxIdx(null);
+        setHasScrolledToInfo(false);
+        if (sheetRef.current) sheetRef.current.scrollTop = 0;
         innerRaf = requestAnimationFrame(() => setIsVisible(true));
       });
       return () => {
@@ -56,8 +61,10 @@ export default function PortfolioProjectModal({
   }, [project]);
 
   useEffect(() => {
-    if (!renderedProject) return;
-    const prevOverflow = document.body.style.overflow;
+    if (!renderedProject) {
+      document.body.style.overflow = "";
+      return;
+    }
     document.body.style.overflow = "hidden";
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -66,7 +73,7 @@ export default function PortfolioProjectModal({
     window.addEventListener("keydown", onKeyDown);
 
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.body.style.overflow = "";
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [renderedProject, lightboxIdx, onClose]);
@@ -81,6 +88,14 @@ export default function PortfolioProjectModal({
   }));
 
   const lightboxImages = renderedProject.slides.map((s) => s.image);
+
+  const handleSheetScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    setHasScrolledToInfo(e.currentTarget.scrollTop > 110);
+  };
+
+  const scrollToDetails = () => {
+    detailsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <>
@@ -99,8 +114,10 @@ export default function PortfolioProjectModal({
           className="fixed inset-0 bg-[#141314]/80 backdrop-blur-md"
         />
 
-        {/* Editorial Sheet (generous clearance below navbar, crisp monochrome palette) */}
+        {/* Editorial Sheet */}
         <div
+          ref={sheetRef}
+          onScroll={handleSheetScroll}
           className={`relative z-10 flex max-h-[82svh] w-full max-w-6xl flex-col overflow-y-auto border border-black/15 bg-[#f4f3ef] text-[#141314] shadow-[0_32px_90px_rgba(0,0,0,0.5)] transition-[transform,opacity] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
             isVisible ? "translate-y-0 scale-100 opacity-100" : "translate-y-6 scale-[0.98] opacity-0"
           }`}
@@ -112,7 +129,7 @@ export default function PortfolioProjectModal({
                 {renderedProject.number}
               </span>
               <span className="truncate font-mono text-[11px] tracking-[0.14em] text-[#525152] uppercase">
-                {renderedProject.serviceTitle}
+                {renderedProject.client} · {renderedProject.serviceTitle}
               </span>
             </div>
 
@@ -136,19 +153,56 @@ export default function PortfolioProjectModal({
             </div>
           </div>
 
-          {/* Unified Perspective Gallery (same gallery used across service detail pages) */}
-          <div className="relative border-b border-black/10 bg-[#efece6] py-6">
-            <PerspectiveGallery
-              items={galleryItems}
-              onSelectItem={(item) => {
-                const idx = galleryItems.findIndex((g) => g.image === item.image);
-                setLightboxIdx(idx >= 0 ? idx : 0);
-              }}
-            />
+          {/* Project Photo Gallery (lightboxOnly = clicking photo opens fullscreen lightbox & closes right back here) */}
+          <div className="relative bg-[#efece6]">
+            <div className="relative isolate overflow-hidden">
+              <PerspectiveGallery
+                eyebrow={renderedProject.client}
+                title={lang === "es" ? "Galería del proyecto." : "Project gallery."}
+                description={
+                  lang === "es"
+                    ? "Haz clic en una imagen para centrarla y vuelve a hacer clic para verla en grande."
+                    : "Click an image to center it and click again to expand it fullscreen."
+                }
+                actionLabel={lang === "es" ? "Ver en grande +" : "Expand photo +"}
+                lightboxOnly
+                items={galleryItems}
+                className="min-h-[460px] pt-8 pb-10 sm:pt-10 sm:pb-12 bg-[#efece6]"
+                onSelectItem={(item) => {
+                  const idx = galleryItems.findIndex((g) => g.image === item.image);
+                  setLightboxIdx(idx >= 0 ? idx : 0);
+                }}
+              />
+            </div>
+
+            {/* Clean Light Editorial Scroll Cue below the gallery (never overlapped by cards) */}
+            <div
+              className={`relative z-30 flex justify-center px-4 pt-1 pb-7 transition-all duration-300 ${
+                hasScrolledToInfo
+                  ? "pointer-events-none opacity-0 translate-y-2"
+                  : "opacity-100 translate-y-0"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={scrollToDetails}
+                className="inline-flex items-center gap-2.5 rounded-none border border-black/20 bg-white px-5 py-2.5 font-mono text-[10px] sm:text-[11px] font-medium tracking-[0.18em] text-[#141314] uppercase shadow-[0_6px_18px_rgba(20,19,20,0.06)] transition-colors hover:border-[#141314] hover:bg-[#f4f3ef] cursor-pointer"
+              >
+                <span>
+                  {lang === "es"
+                    ? "DESLIZA PARA VER INFORMACIÓN DEL PROYECTO"
+                    : "SCROLL FOR PROJECT INFORMATION"}
+                </span>
+                <ArrowDown className="h-3.5 w-3.5 text-[#141314] animate-bounce" />
+              </button>
+            </div>
           </div>
 
           {/* Case Study Details with Real Client SVG Logo */}
-          <div className="grid grid-cols-1 gap-8 p-6 sm:p-8 lg:grid-cols-[1.35fr_1fr] lg:gap-12">
+          <div
+            ref={detailsRef}
+            className="grid grid-cols-1 gap-8 border-t border-black/10 p-6 sm:p-10 lg:grid-cols-[1.35fr_1fr] lg:gap-12 scroll-mt-16"
+          >
             <div>
               <div className="mb-4 flex flex-wrap items-center gap-2">
                 <span className="border border-black/20 bg-white px-2.5 py-1 font-mono text-[10px] font-semibold tracking-[0.16em] text-[#141314] uppercase">

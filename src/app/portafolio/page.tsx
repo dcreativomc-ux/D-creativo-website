@@ -13,6 +13,8 @@ export default function PortafolioPage() {
   const { lang } = useLanguage();
   const [activeIdx, setActiveIdx] = useState(0);
   const [controlledPos, setControlledPos] = useState(0);
+  const scrollPosRef = useRef(0);
+  const manualOffsetRef = useRef(0);
   const [openProject, setOpenProject] = useState<PortfolioProject | null>(null);
   const trackSectionRef = useRef<HTMLElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
@@ -52,7 +54,9 @@ export default function PortafolioPage() {
       const traveled = Math.min(Math.max(-rect.top, 0), scrollable);
       const progress = traveled / scrollable;
 
-      setControlledPos(progress * (totalCards - 1));
+      const nextScrollPos = progress * totalCards;
+      scrollPosRef.current = nextScrollPos;
+      setControlledPos(nextScrollPos + manualOffsetRef.current);
 
       if (progressBarRef.current) {
         progressBarRef.current.style.transform = `scaleX(${progress.toFixed(4)})`;
@@ -75,19 +79,21 @@ export default function PortafolioPage() {
     };
   }, [totalCards]);
 
-  // Smoothly scroll the track to the chosen card index so filters/arrows stay synced with scroll
-  const scrollToCardIndex = useCallback(
-    (idx: number) => {
-      const clamped = Math.min(Math.max(idx, 0), totalCards - 1);
-      const el = trackSectionRef.current;
-      if (!el) {
-        stepRef.current?.goToIndex(clamped);
-        return;
-      }
-      const sectionTop = el.getBoundingClientRect().top + window.scrollY;
-      const scrollable = Math.max(el.offsetHeight - window.innerHeight, 1);
-      const targetY = sectionTop + (clamped / Math.max(totalCards - 1, 1)) * scrollable;
-      window.scrollTo({ top: targetY, behavior: "smooth" });
+  // Step endlessly forward/backward (cards fall & swoop sideways to the rear without stuttering)
+  const stepDeck = useCallback((dir: 1 | -1) => {
+    manualOffsetRef.current += dir;
+    setControlledPos(scrollPosRef.current + manualOffsetRef.current);
+  }, []);
+
+  // Jump cleanly forward to a chosen service tab so fallen cards glide sideways to the rear
+  const jumpToCardIndex = useCallback(
+    (targetIdx: number) => {
+      const currentTotal = Math.round(scrollPosRef.current + manualOffsetRef.current);
+      const currentMod = ((currentTotal % totalCards) + totalCards) % totalCards;
+      const forwardDelta = (targetIdx - currentMod + totalCards) % totalCards;
+      if (forwardDelta === 0) return;
+      manualOffsetRef.current += forwardDelta;
+      setControlledPos(scrollPosRef.current + manualOffsetRef.current);
     },
     [totalCards]
   );
@@ -161,7 +167,7 @@ export default function PortafolioPage() {
                     <button
                       key={proj.id}
                       type="button"
-                      onClick={() => scrollToCardIndex(idx)}
+                      onClick={() => jumpToCardIndex(idx)}
                       className={`px-3 py-1.5 border font-mono text-[10px] sm:text-[11px] tracking-[0.12em] uppercase transition-colors duration-300 cursor-pointer ${
                         isSelected
                           ? "bg-[#141314] text-white border-[#141314]"
@@ -192,7 +198,7 @@ export default function PortafolioPage() {
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => scrollToCardIndex(activeIdx - 1)}
+                    onClick={() => stepDeck(-1)}
                     aria-label={lang === "es" ? "Anterior" : "Previous"}
                     className="flex h-9 w-9 items-center justify-center border border-black/15 bg-white text-[#141314] transition-colors hover:bg-[#141314] hover:text-white cursor-pointer"
                   >
@@ -200,7 +206,7 @@ export default function PortafolioPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => scrollToCardIndex(activeIdx + 1)}
+                    onClick={() => stepDeck(1)}
                     aria-label={lang === "es" ? "Siguiente" : "Next"}
                     className="flex h-9 w-9 items-center justify-center border border-black/15 bg-white text-[#141314] transition-colors hover:bg-[#141314] hover:text-white cursor-pointer"
                   >

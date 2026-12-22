@@ -3,15 +3,11 @@
 import * as React from "react";
 
 /*
- * Tumble Deck Showcase — a stack of project screenshots standing on edge, one
- * behind the other. The front card tips forward on its bottom edge and lands
- * flat on the floor, the deck slides up to the line, the next one falls.
+ * Tumble Deck Showcase — endless 3D stack of project cards standing on edge.
+ * The front card tips forward on its bottom hinge and lands flat on the floor,
+ * the deck slides forward infinitely without ever reversing or stalling.
  *
- * Adapted for D-CREATIVO:
- * - Zero external dependencies (native requestAnimationFrame delta loop instead of gsap.ticker).
- * - Supports both standalone interactive mode (wheel/drag/click/keyboard) AND
- *   page-scroll-driven mode via `controlledPos` so users never get scroll-trapped.
- * - Straight 90° editorial corners (`border-radius: 0`) matching D-CREATIVO's identity.
+ * Zero external dependencies — pure GPU transform3d + requestAnimationFrame.
  */
 
 export type TumbleCard = {
@@ -40,13 +36,13 @@ export type TumbleDeckShowcaseProps = {
   ariaLabel?: string;
   /** When true (default), wheel scrubs cards directly. Set false inside scroll-driven sections. */
   allowWheel?: boolean;
-  /** Optional external deck position (e.g. driven by page scroll progress). */
+  /** Optional external deck position (e.g. driven by page scroll progress + manual arrow offset). */
   controlledPos?: number;
   /** Optional callback fired whenever the rounded front card index changes. */
   onActiveIndexChange?: (index: number) => void;
-  /** Optional callback fired when clicking the front card (opens project detail instead of flipping). */
+  /** Optional callback fired when clicking the front card (opens project detail). */
   onCardClick?: (index: number) => void;
-  /** Optional ref for imperatively stepping or cascading smoothly to a target card index. */
+  /** Optional ref for imperatively stepping endlessly or advancing forward to a target card index. */
   stepRef?: React.MutableRefObject<{
     step: (dir: 1 | -1) => void;
     goToIndex: (index: number) => void;
@@ -65,20 +61,20 @@ export const wrap = (k: number, n: number) => (n ? ((k % n) + n) % n : 0);
  */
 export function fallAngle(t: number): number {
   const u = clamp01(t);
-  const land = 0.78;
+  const land = 0.62;
   if (u <= land) {
     const k = u / land;
-    return -90 * Math.pow(k, 2.25);
+    return -90 * Math.pow(k, 2.35);
   }
   const k = (u - land) / (1 - land);
-  return -90 + 7 * Math.sin(Math.PI * k) * (1 - k);
+  return -90 + 10.5 * Math.abs(Math.sin(Math.PI * 1.65 * k)) * Math.pow(1 - k, 1.35);
 }
 
 /** How far the deck has slid forward, in card gaps, at deck position `pos`. */
 export function deckAdvance(pos: number): number {
   const i = Math.floor(pos);
   const f = pos - i;
-  const k = clamp01((f - 0.28) / 0.6);
+  const k = clamp01((f - 0.18) / 0.52);
   return i + k * k * (3 - 2 * k);
 }
 
@@ -91,16 +87,14 @@ export type Pose = {
 };
 
 /**
- * Pose of virtual card `k` when the deck is at `pos` (card k is at the front
- * when pos = k). Both may run past the number of images, and below zero.
+ * Pure endless pose of virtual card `k` when the deck is at `pos`.
+ * Cards fall forward endlessly and loop seamlessly without ever snapping backward.
  */
 export function cardPose(k: number, pos: number, depth: number): Pose {
   const t = pos - k;
-  // Floor cards lie a hair apart, the newest highest. Relative to the front
-  // index so the pile doesn't creep upward as the loop runs on.
   const lift = (k - Math.floor(pos) + 3) * 0.6;
   if (t >= 1) {
-    // On the floor. Only the two latest show.
+    // Resting flat on the floor; latest two stay visible while older ones vanish cleanly underneath
     return { angle: -90, z: 0, lift, opacity: t < 3 ? 1 : 0, flat: true };
   }
   if (t > 0) return { angle: fallAngle(t), z: 0, lift, opacity: 1, flat: false };
@@ -131,6 +125,9 @@ export default function TumbleDeckShowcase({
   const imgRefs = React.useRef<(HTMLImageElement | null)[]>([]);
   const logoRefs = React.useRef<(HTMLImageElement | null)[]>([]);
   const catRefs = React.useRef<(HTMLSpanElement | null)[]>([]);
+  const backImgRefs = React.useRef<(HTMLImageElement | null)[]>([]);
+  const backLogoRefs = React.useRef<(HTMLImageElement | null)[]>([]);
+  const backCatRefs = React.useRef<(HTMLSpanElement | null)[]>([]);
   const slotK = React.useRef<number[]>([]);
   const state = React.useRef({ pos: controlledPos ?? 0 });
   const targetRef = React.useRef(controlledPos ?? 0);
@@ -144,6 +141,7 @@ export default function TumbleDeckShowcase({
     const { pos } = state.current;
     const { gap } = geo.current;
     const base = Math.floor(pos) - 2;
+
     cardRefs.current.forEach((el, j) => {
       const img = imgRefs.current[j];
       if (!el || !img || j >= pool) return;
@@ -153,6 +151,7 @@ export default function TumbleDeckShowcase({
         const c = cards[wrap(k, n)];
         img.src = c.src;
         img.alt = c.alt ?? c.client ?? c.title ?? "";
+
         const logoEl = logoRefs.current[j];
         if (logoEl) {
           if (c.logo) {
@@ -165,12 +164,31 @@ export default function TumbleDeckShowcase({
         }
         const catEl = catRefs.current[j];
         if (catEl) catEl.textContent = c.category ?? c.title ?? "";
+
+        // Mirror exact photo, logo, and category on back face so iOS Safari fallen cards match desktop 1:1
+        const bImg = backImgRefs.current[j];
+        if (bImg) {
+          bImg.src = c.src;
+          bImg.alt = "";
+        }
+        const bLogo = backLogoRefs.current[j];
+        if (bLogo) {
+          if (c.logo) {
+            bLogo.src = c.logo;
+            bLogo.alt = "";
+            bLogo.style.display = "block";
+          } else {
+            bLogo.style.display = "none";
+          }
+        }
+        const bCat = backCatRefs.current[j];
+        if (bCat) bCat.textContent = c.category ?? c.title ?? "";
       }
+
       const p = cardPose(k, pos, depth);
       el.style.transform = `translate3d(0, ${-p.lift}px, ${p.z * gap}px) rotateX(${p.angle}deg)`;
       el.style.opacity = String(p.opacity);
       el.style.visibility = p.opacity > 0 ? "visible" : "hidden";
-      // Light falls from above: a card darkens a touch as it tips away from it.
       const shade = p.flat ? 0.08 : (-p.angle / 90) * 0.08;
       el.style.setProperty("--td-shade", String(shade));
     });
@@ -189,7 +207,7 @@ export default function TumbleDeckShowcase({
     slotK.current = [];
   }, [cards]);
 
-  // Fit: the card, the deck above it and the floor card below all inside the root.
+  // Generous card sizing WITH guaranteed bottom clearance so the entire fallen card stays visible above the bottom bar
   React.useLayoutEffect(() => {
     const root = rootRef.current;
     const scene = sceneRef.current;
@@ -197,14 +215,14 @@ export default function TumbleDeckShowcase({
     const fit = () => {
       const W0 = root.clientWidth;
       const H0 = root.clientHeight;
-      // Generous card sizing across phone, iPad, and desktop
-      const wFrac = W0 < 520 ? 0.9 : W0 < 1024 ? 0.84 : 0.72;
-      const h = Math.max(120, Math.min((W0 * wFrac) / aspect, H0 * 0.56, 600));
+      const wFrac = W0 < 520 ? 0.9 : W0 < 1024 ? 0.82 : 0.7;
+      // Cap height at 44% of stage so the fallen floor card (top + ~1.52*h) always clears the bottom bar cleanly!
+      const h = Math.max(120, Math.min((W0 * wFrac) / aspect, H0 * 0.44, 480));
       const w = h * aspect;
-      const top = H0 / 2 - 0.58 * h;
+      const top = H0 * 0.42 - 0.46 * h;
       geo.current = { h, gap: 0.24 * h };
       scene.style.perspective = `${6 * h}px`;
-      scene.style.perspectiveOrigin = `50% ${top - 1.66 * h}px`;
+      scene.style.perspectiveOrigin = `50% ${top - 1.58 * h}px`;
       root.style.setProperty("--td-w", `${w}px`);
       root.style.setProperty("--td-h", `${h}px`);
       root.style.setProperty("--td-top", `${top}px`);
@@ -246,13 +264,17 @@ export default function TumbleDeckShowcase({
 
     const tick = (now: number) => {
       if (!lastTime) lastTime = now;
-      const dt = Math.min((now - lastTime) / 1000, 0.033);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
 
       const target = targetRef.current;
-      s.pos += (target - s.pos) * (1 - Math.exp(-dt * 7.5));
+      const diff = target - s.pos;
+      const dist = Math.abs(diff);
+      // Smooth gravity-paced follow so the drop & landing bounce always play visibly
+      const speed = dist > 1.4 ? 5.2 : 6.4;
+      s.pos += diff * (1 - Math.exp(-dt * speed));
 
-      if (Math.abs(target - s.pos) < 1.2e-3) {
+      if (dist < 1.0e-3) {
         s.pos = target;
         rafId = null;
         lastTime = 0;
@@ -294,18 +316,25 @@ export default function TumbleDeckShowcase({
       );
     };
 
-    api.current.step = (dir) => push(Math.round(targetRef.current) + dir);
+    // Purely endless forward & backward stepping (never snaps backward on wrap!)
+    api.current.step = (dir) => {
+      const current = Math.round(targetRef.current);
+      push(current + dir, false);
+    };
+
+    // Always advance smoothly forward to the requested project index
     api.current.goToIndex = (index) => {
       if (n <= 0) return;
       const current = Math.round(targetRef.current);
-      const currentMod = wrap(current, n);
-      let diff = index - currentMod;
-      // Take the shortest tumbling path around the deck so cards cascade naturally
-      if (diff > n / 2) diff -= n;
-      if (diff < -n / 2) diff += n;
-      push(current + diff, false);
+      const currentWrapped = wrap(current, n);
+      const targetWrapped = wrap(index, n);
+      const forwardDelta = (targetWrapped - currentWrapped + n) % n;
+      if (forwardDelta === 0) return;
+      push(current + forwardDelta, false);
     };
+
     api.current.pushTo = (to) => push(to, false);
+
     if (stepRef) {
       stepRef.current = {
         step: api.current.step,
@@ -344,8 +373,6 @@ export default function TumbleDeckShowcase({
       const dx = drag.x - e.clientX;
       const dy = drag.y - e.clientY;
       if (!drag.axis && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
-        // On touch devices, let vertical swipe naturally scroll the page to the footer;
-        // horizontal swipe (or mouse drag) flips cards smoothly!
         drag.axis =
           e.pointerType === "touch" && Math.abs(dy) > Math.abs(dx) ? "y" : "x";
       }
@@ -442,6 +469,7 @@ export default function TumbleDeckShowcase({
         }
         .td-face-front {
           background: #e9e6de;
+          transform: translateZ(0.5px);
           box-shadow: 0 0 0 1px rgba(20, 19, 20, 0.14), 0 14px 32px rgba(20, 19, 20, 0.14);
         }
         .td-face-front .td-bg-img {
@@ -449,29 +477,32 @@ export default function TumbleDeckShowcase({
           object-fit: cover; object-position: 50% 20%; pointer-events: none;
         }
         .td-logo-img {
-          display: block; height: 22px; width: auto; max-width: 140px;
+          display: block; height: 38px; width: auto; max-width: 220px;
           object-fit: contain; object-position: left center;
           filter: brightness(0) invert(1); pointer-events: none;
         }
         @media (min-width: 640px) {
-          .td-logo-img { height: 28px; max-width: 180px; }
+          .td-logo-img { height: 50px; max-width: 290px; }
+        }
+        @media (min-width: 1024px) {
+          .td-logo-img { height: 58px; max-width: 340px; }
         }
         .td-face-front::after {
           content: ""; position: absolute; inset: 0; pointer-events: none;
           background: #000; opacity: var(--td-shade, 0);
         }
         .td-face-back {
-          transform: rotateX(180deg);
-          background: #eae6dc;
-          border: 1px solid rgba(20, 19, 20, 0.14);
-          box-shadow: 0 12px 28px rgba(20, 19, 20, 0.1);
-          display: flex; align-items: center; justify-content: center;
+          transform: rotateX(180deg) translateZ(0.5px);
+          background: #e9e6de;
+          box-shadow: 0 0 0 1px rgba(20, 19, 20, 0.14), 0 12px 28px rgba(20, 19, 20, 0.12);
+        }
+        .td-face-back .td-bg-img {
+          display: block; width: 100%; height: 100%; max-width: none;
+          object-fit: cover; object-position: 50% 20%; pointer-events: none;
         }
         .td-face-back::after {
-          content: "D-CREATIVO";
-          font-family: var(--font-geist-mono), ui-monospace, monospace;
-          font-size: 11px; letter-spacing: 0.28em;
-          color: rgba(20, 19, 20, 0.28);
+          content: ""; position: absolute; inset: 0; pointer-events: none;
+          background: #000; opacity: var(--td-shade, 0.08);
         }
         .td-root:focus-visible { box-shadow: inset 0 0 0 2px #141314; }
       `}</style>
@@ -484,7 +515,7 @@ export default function TumbleDeckShowcase({
             }}
             className="td-card"
           >
-            {/* Front face: clean photo + properly sized white logo + white category text */}
+            {/* Front face: clean photo + bold white logo + crisp category label */}
             <div className="td-face td-face-front">
               <img
                 ref={(el) => {
@@ -498,10 +529,10 @@ export default function TumbleDeckShowcase({
                 decoding="async"
               />
               <div
-                className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-start gap-1.5 px-5 pb-4 pt-16 sm:px-7 sm:pb-6"
+                className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-start gap-2 px-5 pb-5 pt-20 sm:px-8 sm:pb-7"
                 style={{
                   background:
-                    "linear-gradient(180deg, rgba(20,19,20,0) 0%, rgba(20,19,20,0.72) 100%)",
+                    "linear-gradient(180deg, rgba(20,19,20,0) 0%, rgba(20,19,20,0.75) 100%)",
                 }}
               >
                 <img
@@ -516,12 +547,46 @@ export default function TumbleDeckShowcase({
                   ref={(el) => {
                     catRefs.current[j] = el;
                   }}
-                  className="font-mono text-[10px] sm:text-[11px] font-medium tracking-[0.16em] text-white/90 uppercase"
+                  className="font-mono text-xs sm:text-[13px] font-medium tracking-[0.18em] text-white/95 uppercase"
                 />
               </div>
             </div>
-            {/* Back face: clean matte card back shown when tipped flat onto the floor */}
-            <div className="td-face td-face-back" aria-hidden="true" />
+            {/* Back face: mirrors exact photo, logo & category so iOS Safari fallen cards match desktop 1:1 */}
+            <div className="td-face td-face-back" aria-hidden="true">
+              <img
+                ref={(el) => {
+                  backImgRefs.current[j] = el;
+                }}
+                alt=""
+                width={960}
+                height={Math.round(960 / aspect)}
+                className="td-bg-img"
+                draggable={false}
+                decoding="async"
+              />
+              <div
+                className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-start gap-2 px-5 pb-5 pt-20 sm:px-8 sm:pb-7"
+                style={{
+                  background:
+                    "linear-gradient(180deg, rgba(20,19,20,0) 0%, rgba(20,19,20,0.75) 100%)",
+                }}
+              >
+                <img
+                  ref={(el) => {
+                    backLogoRefs.current[j] = el;
+                  }}
+                  alt=""
+                  className="td-logo-img"
+                  draggable={false}
+                />
+                <span
+                  ref={(el) => {
+                    backCatRefs.current[j] = el;
+                  }}
+                  className="font-mono text-xs sm:text-[13px] font-medium tracking-[0.18em] text-white/95 uppercase"
+                />
+              </div>
+            </div>
           </div>
         ))}
       </div>

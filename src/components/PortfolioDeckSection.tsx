@@ -20,6 +20,8 @@ export default function PortfolioDeckSection() {
     goToIndex: (index: number) => void;
   } | null>(null);
   const [controlledPos, setControlledPos] = useState(0);
+  const scrollPosRef = useRef(0);
+  const manualOffsetRef = useRef(0);
   const [activeIdx, setActiveIdx] = useState(0);
   const [openProject, setOpenProject] = useState<PortfolioProject | null>(null);
 
@@ -54,8 +56,9 @@ export default function PortfolioDeckSection() {
       const traveled = Math.min(Math.max(-rect.top, 0), scrollable);
       const progress = traveled / scrollable;
 
-      const nextPos = progress * (totalCards - 1);
-      setControlledPos(nextPos);
+      const nextScrollPos = progress * totalCards;
+      scrollPosRef.current = nextScrollPos;
+      setControlledPos(nextScrollPos + manualOffsetRef.current);
 
       if (progressBarRef.current) {
         progressBarRef.current.style.transform = `scaleX(${progress.toFixed(4)})`;
@@ -98,13 +101,13 @@ export default function PortfolioDeckSection() {
         ref={sectionRef}
         data-light-section
         aria-label={lang === "es" ? "Portafolio seleccionado" : "Selected portfolio"}
-        className="relative z-10 w-full bg-[#f4f3ef] text-[#141314] shadow-[0_-28px_70px_rgba(0,0,0,0.42),0_28px_70px_rgba(0,0,0,0.48)]"
+        className="relative z-10 w-full bg-transparent text-[#141314]"
         style={{ height: "340vh" }}
       >
-        <div className="sticky top-0 h-[100svh] w-full flex flex-col overflow-hidden bg-[#f4f3ef]">
+        <div className="sticky top-0 h-[100svh] w-full flex flex-col overflow-hidden bg-transparent">
           {/* Top Editorial Header Row */}
           <div
-            className="relative z-20 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-black/10 pt-24 sm:pt-28 pb-4 sm:pb-5"
+            className="relative z-20 flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between border-b border-black/10 pt-20 sm:pt-26 pb-3 sm:pb-4"
             style={{
               paddingLeft: "clamp(20px, 3vw, 48px)",
               paddingRight: "clamp(20px, 3vw, 48px)",
@@ -132,7 +135,10 @@ export default function PortfolioDeckSection() {
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => stepRef.current?.step(-1)}
+                  onClick={() => {
+                    manualOffsetRef.current -= 1;
+                    setControlledPos(scrollPosRef.current + manualOffsetRef.current);
+                  }}
                   aria-label={lang === "es" ? "Proyecto anterior" : "Previous project"}
                   className="flex h-9 w-9 items-center justify-center border border-black/15 bg-white text-[#141314] transition-colors hover:bg-[#141314] hover:text-[#e6d4be] hover:border-[#141314] cursor-pointer"
                 >
@@ -140,7 +146,10 @@ export default function PortfolioDeckSection() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => stepRef.current?.step(1)}
+                  onClick={() => {
+                    manualOffsetRef.current += 1;
+                    setControlledPos(scrollPosRef.current + manualOffsetRef.current);
+                  }}
                   aria-label={lang === "es" ? "Siguiente proyecto" : "Next project"}
                   className="flex h-9 w-9 items-center justify-center border border-black/15 bg-white text-[#141314] transition-colors hover:bg-[#141314] hover:text-[#e6d4be] hover:border-[#141314] cursor-pointer"
                 >
@@ -157,7 +166,7 @@ export default function PortfolioDeckSection() {
               height="100%"
               aspect={1.85}
               depth={4}
-              background="#f4f3ef"
+              background="transparent"
               allowWheel={false}
               controlledPos={controlledPos}
               onActiveIndexChange={handleActiveChange}

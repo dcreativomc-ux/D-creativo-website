@@ -228,15 +228,21 @@ function AsciiColorSwatch({ swatch }: { swatch: GallerySwatch }) {
 }
 
 export function PerspectiveGallery({
+  eyebrow,
   title = "Proyectos destacados.",
   description = "Haz clic en una pieza para centrarla y vuelve a hacer clic para ver el proyecto.",
+  actionLabel,
+  lightboxOnly = false,
   items = defaults,
   onSelectItem,
   onQuote,
   className,
 }: {
+  eyebrow?: string;
   title?: string;
   description?: string;
+  actionLabel?: string;
+  lightboxOnly?: boolean;
   items?: GalleryItem[];
   onSelectItem?: (item: GalleryItem) => void;
   onQuote?: () => void;
@@ -561,6 +567,7 @@ export function PerspectiveGallery({
 
     if (i === active) {
       onSelectItem?.(items[i]);
+      if (lightboxOnly) return;
       setIsContracting(false);
       setMobileTrackAnimating(false);
       setMobileTrackIdx(i + 1);
@@ -637,7 +644,7 @@ export function PerspectiveGallery({
     >
       <div className="max-w-2xl text-center">
         <p className="font-mono text-[11px] tracking-[0.22em] text-[#666566] uppercase mb-3">
-          {lang === "es" ? "GALERÍA INTERACTIVA" : "INTERACTIVE GALLERY"}
+          {eyebrow ?? (lang === "es" ? "GALERÍA INTERACTIVA" : "INTERACTIVE GALLERY")}
         </p>
         <h2 className="font-[family-name:var(--font-dm-serif-display)] text-balance text-3xl sm:text-5xl font-normal tracking-[-0.02em] leading-[1.08] uppercase">
           {title}
@@ -759,7 +766,7 @@ export function PerspectiveGallery({
                         src={slideImages[shownImgIdx] || slideItem.image}
                         alt={slideItem.title}
                         fill
-                        sizes="100vw"
+                        sizes="(max-width: 768px) 82vw, (max-width: 1200px) 48vw, 36vw"
                         onClick={() => {
                           if (isSlideCurrent) setIsLightboxOpen(true);
                         }}
@@ -1172,7 +1179,7 @@ export function PerspectiveGallery({
                             : "opacity-0 translate-y-2 pointer-events-none"
                         )}
                       >
-                        {lang === "es" ? "Ver proyecto +" : "View project +"}
+                        {actionLabel ?? (lang === "es" ? "Ver proyecto +" : "View project +")}
                       </span>
                     )}
                   </span>

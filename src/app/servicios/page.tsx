@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, Columns2, Grid2x2, LayoutGrid } from "lucide
 import FooterSection from "@/components/FooterSection";
 import InteractiveCtaButton from "@/components/InteractiveCtaButton";
 import GlitchText from "@/components/GlitchText";
+import PrismaticTag from "@/components/PrismaticTag";
 import { usePreloader } from "@/context/PreloaderContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { SERVICES } from "@/data/services";
@@ -623,15 +624,15 @@ export default function ServiciosPage() {
                           {srv.summary}
                         </p>
 
-                        {/* Sharp 90-degree uppercase rectangular tags (2-col compact on mobile) */}
-                        <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5 mb-5 sm:mb-6">
-                          {srv.tags.map((tag) => (
-                            <div
+                        {/* Sharp 90-degree translucent prismatic tags (hover desktop / tap mobile) */}
+                        <div className="grid grid-cols-2 gap-2 sm:gap-2.5 mb-5 sm:mb-6">
+                          {srv.tags.map((tag, tagIdx) => (
+                            <PrismaticTag
                               key={tag}
-                              className="border border-black/15 bg-[#f4f3ef] px-2.5 py-2 sm:px-3.5 sm:py-2.5 font-mono text-[10px] sm:text-xs tracking-[0.08em] sm:tracking-[0.12em] text-[#141314] uppercase leading-tight"
-                            >
-                              + {tag}
-                            </div>
+                              label={tag}
+                              index={tagIdx}
+                              compact
+                            />
                           ))}
                         </div>
 
@@ -783,13 +784,14 @@ export default function ServiciosPage() {
                       {srv.summary}
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                      {srv.tags.map((tag) => (
-                        <div
+                      {srv.tags.map((tag, tagIdx) => (
+                        <PrismaticTag
                           key={tag}
-                          className="border border-black/10 bg-[#f4f3ef] px-3 py-1.5 font-mono text-[11px] tracking-[0.1em] text-[#141314] uppercase"
-                        >
-                          + {tag}
-                        </div>
+                          label={tag}
+                          index={tagIdx}
+                          compact
+                          onClick={(e) => e.stopPropagation()}
+                        />
                       ))}
                     </div>
                   </div>

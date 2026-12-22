@@ -7,6 +7,7 @@
 5. **Respetar la base de diseño**: El sitio de la agencia **d-creativo** ya cuenta con una base de diseño innovadora con animaciones y figuras; mantener esa identidad visual y calidad en cada cambio.
 6. **Flujo profesional de Git (ramas y commits)**:
    - Nunca trabajar ni hacer commits directo en `main` sin orden explícita; crear ramas por tarea (`feat/...`, `fix/...`, `style/...`, `docs/...`).
-   - Hacer **commits atómicos** (un cambio lógico por commit, nunca todo junto).
+   - **Nunca hacer `git commit` hasta que el usuario dé la orden explícita.**
+   - Cuando el usuario autorice commitear, hacer **commits atómicos** (un cambio lógico por commit, nunca todo junto).
    - Documentar cada commit usando **Conventional Commits** (`tipo(alcance): descripción corta`), por ejemplo: `style(footer): add horizontal padding to newsletter inputs`.
    - Mantener todo en local hasta recibir la orden explícita de hacer `push` o subir a producción.

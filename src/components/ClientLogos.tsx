@@ -12,7 +12,7 @@ const logoGroups = [
   [
     { src: "/circa.svg", alt: "Circa", scale: "scale-[0.84]" },
     { src: "/gurrion-com.svg", alt: "Gurrion", scale: "scale-125" },
-    { src: "/ucsa.svg", alt: "Gurrion", scale: "scale-[0.87]" }
+    { src: "/ucsa.svg", alt: "UCSA", scale: "scale-[0.87]" }
   ],
 ];
 

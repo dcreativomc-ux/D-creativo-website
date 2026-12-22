@@ -43,13 +43,13 @@ export default function FooterSection() {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.matches("input, textarea, select, [contenteditable='true']")) return;
-      if (e.key.toLowerCase() === "d") {
+      if (e.key?.toLowerCase() === "d") {
         setIsDKeyPressed(true);
         setDSparkKey((k) => k + 1);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === "d") setIsDKeyPressed(false);
+      if (e.key?.toLowerCase() === "d") setIsDKeyPressed(false);
     };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
@@ -86,7 +86,27 @@ export default function FooterSection() {
   const leftHandRef = useRef<HTMLDivElement | null>(null);
   const rightHandRef = useRef<HTMLDivElement | null>(null);
   const copyrightInnerRef = useRef<HTMLDivElement | null>(null);
+  const surgeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollProgressRef = useRef(0);
+
+  const triggerCopyrightSurge = () => {
+    const el = copyrightInnerRef.current;
+    if (!el || el.classList.contains("opacity-0")) return;
+    el.classList.remove("is-copyright-electrified");
+    // Restart the shatter-and-reform animation cleanly without React re-renders
+    void el.offsetWidth;
+    el.classList.add("is-copyright-electrified");
+    if (surgeTimeoutRef.current) clearTimeout(surgeTimeoutRef.current);
+    surgeTimeoutRef.current = setTimeout(() => {
+      el.classList.remove("is-copyright-electrified");
+    }, 1200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (surgeTimeoutRef.current) clearTimeout(surgeTimeoutRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const computeAndApply = () => {
@@ -421,12 +441,12 @@ export default function FooterSection() {
       {/* Middle Section: Michelangelo Hands ASCII Art & Dead-Center Copyright */}
       <div
         ref={handsContainerRef}
-        className="relative my-auto h-[260px] w-full overflow-hidden sm:h-[420px] md:h-[480px] lg:h-[520px]"
+        className="relative my-auto h-[260px] w-full overflow-hidden sm:h-[420px] md:h-[480px] lg:h-[clamp(520px,36.1vw,820px)]"
       >
         {/* Left Hand: Pure white ASCII Art reaching towards center */}
         <div
           ref={leftHandRef}
-          className="absolute left-0 top-0 bottom-0 w-[38vw] sm:w-[42vw] md:w-[44vw] max-w-[640px] pointer-events-auto z-10 origin-left will-change-transform [backface-visibility:hidden]"
+          className="absolute left-0 top-0 bottom-0 w-[38vw] sm:w-[42vw] md:w-[44vw] pointer-events-auto z-10 origin-left will-change-transform [backface-visibility:hidden]"
         >
           <HandsAsciiCanvas
             imageSrc="/hands-left-tight.png"
@@ -447,34 +467,80 @@ export default function FooterSection() {
             el.classList.remove("opacity-0");
             el.classList.add("animate-thor-strike");
           }}
+          onBurst={triggerCopyrightSurge}
           onVisibilityChange={(visible) => {
             const el = copyrightInnerRef.current;
             if (!el || visible) return;
             el.classList.remove("animate-thor-strike");
+            el.classList.remove("is-copyright-electrified");
             el.classList.add("opacity-0");
           }}
         />
 
-        {/* Center Copyright Notice: Revealed by the lightning strike */}
+        {/* Center Copyright Notice: Shatters outward & reforms on each lightning strike */}
         <div className="absolute left-1/2 top-[62%] sm:top-[64%] z-20 -translate-x-1/2 -translate-y-1/2 pointer-events-none px-4 py-2 w-[min(88vw,340px)] sm:w-auto">
           <div
             ref={copyrightInnerRef}
-            className="space-y-1 text-center font-sans text-xs sm:text-sm sm:whitespace-nowrap opacity-0"
+            className="footer-copyright-charge space-y-1 text-center font-sans text-xs sm:text-sm sm:whitespace-nowrap opacity-0"
           >
-            <p className="text-xs text-[#999999]">© 2026</p>
-            <p className="font-medium text-[#eeeeee] tracking-wide">D-CREATIVO.</p>
-            <p className="text-xs sm:text-sm text-[#aaaaaa]">
-              {lang === "es"
-                ? "Nos encantaría colaborar contigo."
-                : "We'd love to work with you."}
-            </p>
+            {[
+              { text: "© 2026", className: "text-xs text-[#999999]", seed: 11 },
+              { text: "D-CREATIVO.", className: "font-medium text-[#eeeeee] tracking-wide", seed: 29 },
+              {
+                text: lang === "es" ? "Nos encantaría colaborar contigo." : "We'd love to work with you.",
+                className: "text-xs sm:text-sm text-[#aaaaaa]",
+                seed: 53,
+              },
+            ].map((line, lineIdx) => {
+              const chars = Array.from(line.text);
+              const mid = (chars.length - 1) * 0.5;
+              return (
+                <p key={lineIdx} className={line.className}>
+                  {chars.map((ch, idx) => {
+                    if (ch === " ") {
+                      return <span key={idx} className="inline-block w-[0.28em]">&nbsp;</span>;
+                    }
+                    // Irregular, subtle fracture: only some characters drift noticeably, others barely twitch
+                    const h1 = Math.sin((idx + 1) * 12.9898 + line.seed * 78.233) * 43758.5453;
+                    const h2 = Math.sin((idx + 1) * 41.1234 + line.seed * 19.713) * 24634.6345;
+                    const h3 = Math.sin((idx + 1) * 93.7192 + line.seed * 37.511) * 18493.2917;
+                    const r1 = h1 - Math.floor(h1);
+                    const r2 = h2 - Math.floor(h2);
+                    const r3 = h3 - Math.floor(h3);
+                    const dir = idx < mid ? -1 : idx > mid ? 1 : r1 > 0.5 ? 1 : -1;
+                    // Irregular strength multiplier: calm (0.18), mild (0.55), cracked (1.0)
+                    const intensity = r3 > 0.8 ? 1.0 : r3 > 0.45 ? 0.52 : 0.16;
+                    const sx = Math.round(dir * (2 + r1 * 11) * intensity + (r2 - 0.5) * 4 * intensity);
+                    const sy = Math.round(((r2 - 0.5) * 15 - 1) * intensity);
+                    const sr = Math.round((r1 - 0.5) * 26 * intensity);
+                    const sd = Math.round(r3 * 150 + r2 * 45);
+                    return (
+                      <span
+                        key={idx}
+                        className="footer-shatter-char"
+                        style={
+                          {
+                            "--sx": `${sx}px`,
+                            "--sy": `${sy}px`,
+                            "--sr": `${sr}deg`,
+                            "--sd": `${sd}ms`,
+                          } as React.CSSProperties
+                        }
+                      >
+                        {ch}
+                      </span>
+                    );
+                  })}
+                </p>
+              );
+            })}
           </div>
         </div>
 
         {/* Right Hand: Warm ivory ASCII Art reaching towards center */}
         <div
           ref={rightHandRef}
-          className="absolute right-0 top-0 bottom-0 w-[38vw] sm:w-[42vw] md:w-[44vw] max-w-[640px] pointer-events-auto z-10 origin-right will-change-transform [backface-visibility:hidden]"
+          className="absolute right-0 top-0 bottom-0 w-[38vw] sm:w-[42vw] md:w-[44vw] pointer-events-auto z-10 origin-right will-change-transform [backface-visibility:hidden]"
         >
           <HandsAsciiCanvas
             imageSrc="/hands-right-tight.png"

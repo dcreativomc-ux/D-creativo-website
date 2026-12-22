@@ -136,7 +136,6 @@ export default function Header() {
       setIsScrolled(y > 20);
 
       const isLightTop =
-        pathname === "/contacto" ||
         pathname === "/servicios" ||
         pathname === "/portafolio";
       const isServiceDetail = pathname.startsWith("/servicios/") && pathname !== "/servicios";
@@ -225,7 +224,7 @@ export default function Header() {
     };
   }, [isMenuOpen]);
 
-  const isLightTopPage = pathname === "/contacto" || pathname === "/servicios";
+  const isLightTopPage = pathname === "/servicios";
   const isMenuLight = isOverLightBg || (isLightTopPage && !isScrolled);
   const useLightBar = isMenuLight;
 
@@ -336,23 +335,21 @@ export default function Header() {
 
           {/* Right: Language Toggle + Mobile Hamburger Menu OR Desktop CTA Button */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Minimal Tactile 3D ES / EN Toggle (pure D-CREATIVO palette, 90° corners) */}
+            {/* Minimal Flat ES / EN Toggle (crisp 90° corners, pure white active thumb) */}
             <div
               role="group"
               aria-label={lang === "es" ? "Selector de idioma" : "Language switcher"}
-              className={`relative grid grid-cols-2 w-[78px] h-[34px] items-center overflow-hidden border font-mono text-[11px] font-bold tracking-[0.12em] uppercase transition-colors duration-300 ${
+              className={`relative grid grid-cols-2 w-[78px] h-[34px] items-center overflow-hidden border font-mono text-[11px] font-bold tracking-[0.12em] uppercase transition-colors duration-300 rounded-none ${
                 useLightBar
-                  ? "border-black/15 bg-[#e6e3da] text-[#141314] shadow-[inset_0_2px_5px_rgba(0,0,0,0.16),inset_0_-1px_0_rgba(255,255,255,0.85)]"
-                  : "border-white/15 bg-[#100f10] text-[#eeeeee] shadow-[inset_0_2px_6px_rgba(0,0,0,0.75),inset_0_-1px_0_rgba(255,255,255,0.1)]"
+                  ? "border-black/20 bg-transparent text-[#141314]"
+                  : "border-white/25 bg-transparent text-[#eeeeee]"
               }`}
             >
-              {/* Tactile 3D Sliding Thumb (spring glide) */}
+              {/* Flat Sliding Thumb */}
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] w-[calc(50%-3px)] transition-transform duration-500 ease-[cubic-bezier(0.34,1.35,0.64,1)] will-change-transform ${
-                  useLightBar
-                    ? "bg-gradient-to-b from-[#2a292a] to-[#141314] border border-white/15 shadow-[0_3px_7px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.2)]"
-                    : "bg-gradient-to-b from-[#efe1ce] to-[#d8c0a2] border border-white/40 shadow-[0_3px_8px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.65)]"
+                className={`pointer-events-none absolute top-0 bottom-0 left-0 w-1/2 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform rounded-none ${
+                  useLightBar ? "bg-[#141314]" : "bg-[#ffffff]"
                 }`}
                 style={{
                   transform: lang === "es" ? "translate3d(0, 0, 0)" : "translate3d(100%, 0, 0)",
@@ -371,14 +368,14 @@ export default function Header() {
                       }
                     }}
                     aria-pressed={isActive}
-                    className={`relative z-10 h-full leading-none transition-colors duration-300 cursor-pointer ${
+                    className={`relative z-10 h-full leading-none transition-colors duration-200 cursor-pointer ${
                       isActive
                         ? useLightBar
-                          ? "text-[#e6d4be]"
+                          ? "text-[#ffffff]"
                           : "text-[#141314]"
                         : useLightBar
                           ? "text-[#141314]/65 hover:text-[#141314]"
-                          : "text-white/60 hover:text-white"
+                          : "text-white/65 hover:text-white"
                     }`}
                   >
                     {code.toUpperCase()}

@@ -75,6 +75,7 @@ export default function HandsAsciiCanvas({
     let cachedPoints: AsciiPoint[] = [];
     let lastWidth = 0;
     let lastHeight = 0;
+    let currentCellSize = cellSize;
     let renderedColorMode = colorModeRef.current;
     let colorWave: { fromMode: 0 | 1; toMode: 0 | 1; radius: number; maxRadius: number } | null = null;
 
@@ -114,7 +115,13 @@ export default function HandsAsciiCanvas({
         destY = extraH * 0.68; // Right hand sits lower so its ascending finger aligns
       }
 
-      const effectiveCellSize = targetWidth < 260 ? Math.max(5, cellSize * 0.68) : cellSize;
+      const effectiveCellSize =
+        targetWidth < 260
+          ? Math.max(5, cellSize * 0.68)
+          : targetWidth > 680
+          ? Math.min(cellSize * 1.65, cellSize * (targetWidth / 640))
+          : cellSize;
+      currentCellSize = effectiveCellSize;
       const cols = Math.floor(drawWidth / effectiveCellSize);
       const rows = Math.floor(drawHeight / effectiveCellSize);
 
@@ -231,7 +238,7 @@ export default function HandsAsciiCanvas({
 
         if (needsRedraw && cachedPoints.length > 0) {
           ctx.clearRect(0, 0, targetWidth, targetHeight);
-          ctx.font = `600 ${cellSize}px var(--font-geist-mono), monospace`;
+          ctx.font = `600 ${currentCellSize}px var(--font-geist-mono), monospace`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
 

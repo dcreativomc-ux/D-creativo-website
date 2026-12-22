@@ -12,10 +12,10 @@ interface AsciiCanvasProps {
   alignCenter?: boolean;
   /** Optional scroll progress (0..1) from HeroSection to coordinate bulb warm glow & spark cleanup */
   scrollProgressRef?: React.MutableRefObject<number>;
-  /** Optional smoothed mouse parallax (-1..1) synchronized with the Hero 3D plane */
-  parallaxRef?: React.MutableRefObject<{ x: number; y: number }>;
   /** Optional ref updated with exact bulb center & radius in container px for ambient light halo & explosion */
   bulbAnchorRef?: React.MutableRefObject<{ cx: number; cy: number; r: number }>;
+  /** Optional ref synced with whether the user toggled the Edison bulb ON/OFF by clicking it */
+  bulbOnRef?: React.MutableRefObject<boolean>;
 }
 
 interface AsciiPoint {
@@ -67,8 +67,9 @@ interface BulbSpark {
   vx: number;
   vy: number;
   char: string;
-  heat: number; // 1.0 (hot yellow) -> 0.0 (cooled out)
+  heat: number; // 1.0 (hot) -> 0.0 (cooled out)
   onFloor: boolean;
+  lit: boolean; // true = warm yellow/amber, false = unlit white/ivory
 }
 
 // Warm ivory and pure white form the interactive ASCII palette.
@@ -94,8 +95,8 @@ export default function AsciiCanvas({
   className = "",
   alignCenter = false,
   scrollProgressRef,
-  parallaxRef,
   bulbAnchorRef,
+  bulbOnRef,
 }: AsciiCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -148,7 +149,9 @@ export default function AsciiCanvas({
     let appliedColorMode = colorModeRef.current;
     let hasPendingColorWave = false;
     let bulbGlowProgress = 0;
+    let isBulbOn = bulbOnRef ? bulbOnRef.current : true;
     let bulbBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0, centerX: 0, centerY: 0, radius: 0 };
+    let figureBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
 
     const img = new Image();
     img.src = imageSrc;
@@ -178,11 +181,15 @@ export default function AsciiCanvas({
     const computePoints = (targetWidth: number, targetHeight: number) => {
       if (!img.complete || img.naturalWidth === 0 || !offscreenCtx) return;
 
-      const topReserve = alignCenter ? Math.max(66, Math.min(82, targetHeight * 0.085)) : 8;
-      const bottomReserve = alignCenter ? Math.max(8, Math.min(24, targetHeight * 0.02)) : 8;
+      const topReserve = alignCenter ? Math.max(62, Math.min(78, targetHeight * 0.08)) : 8;
+      const bottomReserve = alignCenter ? 0 : 8;
       const availableHeight = Math.max(100, targetHeight - topReserve - bottomReserve);
       const availableWidth = alignCenter
-        ? Math.min(targetWidth * 0.94, targetWidth >= 1024 ? 780 : 640)
+        ? targetWidth >= 1024
+          ? Math.min(targetWidth * 0.72, 1120)
+          : targetWidth >= 640
+          ? Math.min(targetWidth * 0.94, 660)
+          : targetWidth * 0.98
         : targetWidth;
 
       const imgAspect = img.naturalWidth / img.naturalHeight;
@@ -197,7 +204,10 @@ export default function AsciiCanvas({
       const destX = alignCenter
         ? (targetWidth - drawWidth) * 0.5
         : Math.max(0, (targetWidth - drawWidth) * 0.35);
-      const destY = topReserve + (availableHeight - drawHeight) * 0.5;
+      // Anchor flush with the very bottom edge when centered in the Hero (ZERO bottom padding/gap!)
+      const destY = alignCenter
+        ? targetHeight - drawHeight
+        : topReserve + (availableHeight - drawHeight) * 0.5;
 
       // Maintain consistent glyph resolution on narrow/portrait viewports (iPad vertical & phone)
       // so the bulb and filament preserve the exact same shape as on landscape/desktop.
@@ -299,14 +309,30 @@ export default function AsciiCanvas({
       }
 
       if (bulbMinX < Infinity) {
+        // Compute brightness-weighted centroid of the bulb glass dome (excluding lower metal socket)
+        let wSum = 0;
+        let wxSum = 0;
+        let wySum = 0;
+        for (let i = 0; i < points.length; i++) {
+          const pt = points[i];
+          if (pt.isBulb && pt.row / rows < 0.285 && pt.brightness > 0.22) {
+            const w = pt.brightness * pt.brightness;
+            wSum += w;
+            wxSum += pt.origX * w;
+            wySum += pt.origY * w;
+          }
+        }
+        const glassCx = wSum > 0 ? wxSum / wSum : (bulbMinX + bulbMaxX) * 0.5;
+        const glassCy = wSum > 0 ? wySum / wSum : (bulbMinY + bulbMaxY) * 0.5;
+
         bulbBounds = {
           minX: bulbMinX,
           maxX: bulbMaxX,
           minY: bulbMinY,
           maxY: bulbMaxY,
-          centerX: (bulbMinX + bulbMaxX) * 0.5,
-          centerY: (bulbMinY + bulbMaxY) * 0.5,
-          radius: Math.max(bulbMaxX - bulbMinX, bulbMaxY - bulbMinY) * 0.56,
+          centerX: glassCx,
+          centerY: glassCy,
+          radius: Math.max(bulbMaxX - bulbMinX, bulbMaxY - bulbMinY) * 0.54,
         };
         if (bulbAnchorRef) {
           bulbAnchorRef.current = {
@@ -315,6 +341,22 @@ export default function AsciiCanvas({
             r: bulbBounds.radius,
           };
         }
+      }
+
+      // Track overall Thinker bounding box so off-figure clicks start the ripple instantly
+      let fMinX = Infinity;
+      let fMaxX = -Infinity;
+      let fMinY = Infinity;
+      let fMaxY = -Infinity;
+      for (let i = 0; i < points.length; i++) {
+        const pt = points[i];
+        if (pt.origX < fMinX) fMinX = pt.origX;
+        if (pt.origX > fMaxX) fMaxX = pt.origX;
+        if (pt.origY < fMinY) fMinY = pt.origY;
+        if (pt.origY > fMaxY) fMaxY = pt.origY;
+      }
+      if (fMinX < Infinity) {
+        figureBounds = { minX: fMinX, maxX: fMaxX, minY: fMinY, maxY: fMaxY };
       }
 
       // Build fast O(1) collision grid for the Thinker's silhouette (head, shoulders, back)
@@ -352,41 +394,52 @@ export default function AsciiCanvas({
       mouseY = -1000;
     };
 
-    // Slow and fluid wave propagation
+    // Crisp, immediate fluid wave propagation (no lag when clicking far from Thinker)
     const triggerWaveAt = (clientX: number, clientY: number) => {
       const rect = container.getBoundingClientRect();
-      const pxOff = parallaxRef ? -parallaxRef.current.x * 24 : 0;
-      const pyOff = parallaxRef ? -parallaxRef.current.y * 16 : 0;
+      const pxOff = 0;
+      const pyOff = 0;
       let clickX = clientX - rect.left - pxOff;
       let clickY = clientY - rect.top - pyOff;
 
       clickX = Math.max(0, Math.min(rect.width, clickX));
       clickY = Math.max(0, Math.min(rect.height, clickY));
 
-      const nextColor = COLOR_PALETTE[(colorModeRef.current + 1) % COLOR_PALETTE.length];
-      togglePalette();
-
-      const maxR = Math.hypot(rect.width, rect.height) * 1.35;
-
-      activeWaves.push({
-        id: Date.now() + Math.random(),
-        x: clickX,
-        y: clickY,
-        radius: 0,
-        maxRadius: maxR,
-        speed: 9.5, // Slow, fluid propagation (~570px/s)
-        toColor: nextColor,
-      });
-      hasPendingColorWave = true;
-
-      // Spawn intelligent ASCII sparks if the user clicked on the Thinker's lightbulb
+      // Check if the user clicked directly on the Edison bulb to toggle it ON / OFF
       const clickedBulb =
         bulbBounds.radius > 0 &&
-        (Math.hypot(clickX - bulbBounds.centerX, clickY - bulbBounds.centerY) <= bulbBounds.radius * 1.2 ||
+        (Math.hypot(clickX - bulbBounds.centerX, clickY - bulbBounds.centerY) <= bulbBounds.radius * 1.18 ||
           (clickX >= bulbBounds.minX - 18 &&
             clickX <= bulbBounds.maxX + 18 &&
             clickY >= bulbBounds.minY - 24 &&
             clickY <= bulbBounds.maxY + 18));
+
+      if (clickedBulb) {
+        isBulbOn = !isBulbOn;
+        if (bulbOnRef) bulbOnRef.current = isBulbOn;
+      } else {
+        // Only change global ASCII palette when clicking outside the bulb switch
+        const nextColor = COLOR_PALETTE[(colorModeRef.current + 1) % COLOR_PALETTE.length];
+        togglePalette();
+
+        // Pre-advance radius to nearest point on the Thinker so far clicks hit immediately with zero lag
+        const clampedX = Math.max(figureBounds.minX, Math.min(figureBounds.maxX, clickX));
+        const clampedY = Math.max(figureBounds.minY, Math.min(figureBounds.maxY, clickY));
+        const minDistToFigure = Math.hypot(clickX - clampedX, clickY - clampedY);
+        const startRadius = Math.max(0, minDistToFigure - 18);
+        const maxR = Math.hypot(rect.width, rect.height) * 1.35;
+
+        activeWaves.push({
+          id: Date.now() + Math.random(),
+          x: clickX,
+          y: clickY,
+          radius: startRadius,
+          maxRadius: maxR,
+          speed: 17.5, // Fast, silky wave sweep
+          toColor: nextColor,
+        });
+        hasPendingColorWave = true;
+      }
 
       if (clickedBulb && cachedPoints.length > 0) {
         const bulbPts = cachedPoints.filter((p) => p.isBulb && p.brightness > 0.18);
@@ -404,6 +457,7 @@ export default function AsciiCanvas({
             char: src.baseChar || "*",
             heat: 1.0,
             onFloor: false,
+            lit: isBulbOn,
           });
         }
       }
@@ -458,8 +512,17 @@ export default function AsciiCanvas({
       }
 
       const spVal = scrollProgressRef ? scrollProgressRef.current : 0.55;
+      const isInteractiveNow = !scrollProgressRef || (spVal >= 0.38 && spVal <= 0.72);
+      if (isInteractiveNow) {
+        if (container.getAttribute("title") !== "Haz clic para expandir una onda de color") {
+          container.setAttribute("title", "Haz clic para expandir una onda de color");
+        }
+      } else if (container.hasAttribute("title")) {
+        container.removeAttribute("title");
+      }
+
       // Clear any residual sparks immediately when scrolling outside the Thinker showcase window!
-      if (scrollProgressRef && (spVal < 0.32 || spVal > 0.74)) {
+      if (scrollProgressRef && (spVal < 0.32 || spVal > 0.78)) {
         if (activeSparks.length > 0) activeSparks.length = 0;
         if (lastWidth > 0 && lastHeight > 0) {
           ctx.clearRect(0, 0, lastWidth, lastHeight);
@@ -497,8 +560,8 @@ export default function AsciiCanvas({
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
 
-          const pxOff = parallaxRef ? -parallaxRef.current.x * 24 : 0;
-          const pyOff = parallaxRef ? -parallaxRef.current.y * 16 : 0;
+          const pxOff = 0;
+          const pyOff = 0;
 
           if (appliedColorMode !== colorModeRef.current) {
             if (!hasPendingColorWave) {
@@ -568,9 +631,9 @@ export default function AsciiCanvas({
             }
           }
 
-          // Coquette warm golden illumination as soon as the Thinker forms (0.40 -> 0.70), boosted on hover or pre-explosion!
+          // Coquette warm golden illumination as soon as the Thinker forms (only when bulb is turned ON!)
           let formedBulbGlow = 0;
-          if (scrollProgressRef) {
+          if (scrollProgressRef && isBulbOn) {
             if (spVal >= 0.40 && spVal <= 0.72) {
               const rampIn = Math.min(1, (spVal - 0.40) / 0.08);
               const preExplodeBoost = spVal > 0.62 ? Math.min(0.25, ((spVal - 0.62) / 0.08) * 0.25) : 0;
@@ -579,8 +642,8 @@ export default function AsciiCanvas({
             }
           }
 
-          // Smooth warm glow transition (organic incandescent heating/cooling)
-          const targetBulbGlow = Math.max(isHoveringBulb ? 1.0 : 0.0, formedBulbGlow);
+          // Smooth warm glow transition (organic incandescent heating/cooling; off when bulb switched off)
+          const targetBulbGlow = isBulbOn ? Math.max(isHoveringBulb ? 1.0 : 0.0, formedBulbGlow) : 0.0;
           bulbGlowProgress += (targetBulbGlow - bulbGlowProgress) * 0.12;
 
           // 3. Render ASCII Points with Matrix stream & hover dynamics (100% original Thinker!)
@@ -754,27 +817,33 @@ export default function AsciiCanvas({
           const sp = activeSparks[s];
 
           if (!sp.onFloor) {
-            sp.vy += 0.38; // Heavier, more realistic gravity
+            sp.vy += 0.42; // Crisp gravity so sparks cascade down naturally
             sp.vx *= 0.985;
             sp.x += sp.vx;
             sp.y += sp.vy;
-            sp.heat -= 0.008; // Always cool down in flight so no spark can ever hang forever!
+            sp.heat -= 0.014; // Strictly cool down every frame (never infinite!)
 
             // Check collision with the Thinker's head, shoulders, and back
             if (bodyGrid && gridMeta.cols > 0) {
               const col = Math.floor((sp.x - gridMeta.destX) / gridMeta.cell);
               const row = Math.floor((sp.y - gridMeta.destY) / gridMeta.cell);
-              if (col >= 1 && col < gridMeta.cols - 1 && row >= 0 && row < gridMeta.rows) {
+              if (col >= 2 && col < gridMeta.cols - 2 && row >= 0 && row < gridMeta.rows) {
                 if (bodyGrid[row * gridMeta.cols + col] === 1 && sp.vy > 0) {
-                  // Determine surface slope (left vs right) to slide naturally down head/back
-                  const leftSolid = bodyGrid[row * gridMeta.cols + (col - 1)] === 1 ? 1 : 0;
-                  const rightSolid = bodyGrid[row * gridMeta.cols + (col + 1)] === 1 ? 1 : 0;
-                  const slideDir = leftSolid > rightSolid ? 1 : rightSolid > leftSolid ? -1 : sp.vx >= 0 ? 1 : -1;
+                  // Sample wider 2-cell slope so sparks roll cleanly OUT of concave neck/shoulder pockets!
+                  const leftSolid =
+                    (bodyGrid[row * gridMeta.cols + (col - 1)] === 1 ? 1 : 0) +
+                    (bodyGrid[row * gridMeta.cols + (col - 2)] === 1 ? 1 : 0);
+                  const rightSolid =
+                    (bodyGrid[row * gridMeta.cols + (col + 1)] === 1 ? 1 : 0) +
+                    (bodyGrid[row * gridMeta.cols + (col + 2)] === 1 ? 1 : 0);
+                  const slideDir =
+                    leftSolid > rightSolid ? 1 : rightSolid > leftSolid ? -1 : sp.vx >= 0 ? 1 : -1;
 
-                  sp.y -= gridMeta.cell * 0.45;
-                  sp.vy = -Math.abs(sp.vy) * 0.14;
-                  sp.vx = sp.vx * 0.45 + slideDir * (0.45 + Math.random() * 0.4);
-                  sp.heat = Math.max(0.25, sp.heat - 0.05);
+                  sp.y -= gridMeta.cell * 0.65;
+                  sp.vy = -Math.abs(sp.vy) * 0.26 - 0.55;
+                  sp.vx = sp.vx * 0.5 + slideDir * (1.25 + Math.random() * 1.1);
+                  // Strictly decrease heat on bounce (NEVER Math.max clamp upward!)
+                  sp.heat -= 0.04;
                 }
               }
             }
@@ -793,7 +862,7 @@ export default function AsciiCanvas({
             // Settle and cool down briskly on the floor
             sp.x += sp.vx;
             sp.vx *= 0.82;
-            sp.heat -= 0.024;
+            sp.heat -= 0.028;
           }
 
           if (sp.heat <= 0 || sp.y > targetHeight + 40 || sp.x < -40 || sp.x > targetWidth + 40) {
@@ -801,27 +870,35 @@ export default function AsciiCanvas({
             continue;
           }
 
-          // Color by remaining heat: bright yellow -> warm amber -> cooling ember
+          // Color by remaining heat: warm yellow/amber when bulb is ON, cool ivory/white when bulb is OFF
           let sr = 255;
-          let sg = 238;
-          let sb = 100;
-          if (sp.heat <= 0.35) {
-            const t = sp.heat / 0.35;
-            sr = Math.round(160 + t * 95);
-            sg = Math.round(55 + t * 110);
-            sb = Math.round(20 + t * 25);
-          } else if (sp.heat <= 0.7) {
-            const t = (sp.heat - 0.35) / 0.35;
-            sr = 255;
-            sg = Math.round(165 + t * 73);
-            sb = Math.round(45 + t * 55);
+          let sg = 255;
+          let sb = 255;
+          if (sp.lit) {
+            sg = 238;
+            sb = 100;
+            if (sp.heat <= 0.35) {
+              const t = sp.heat / 0.35;
+              sr = Math.round(160 + t * 95);
+              sg = Math.round(55 + t * 110);
+              sb = Math.round(20 + t * 25);
+            } else if (sp.heat <= 0.7) {
+              const t = (sp.heat - 0.35) / 0.35;
+              sr = 255;
+              sg = Math.round(165 + t * 73);
+              sb = Math.round(45 + t * 55);
+            }
+          } else {
+            // Unlit glass/ivory shards matching active palette
+            const activeCol = COLOR_PALETTE[colorModeRef.current];
+            sr = activeCol.r;
+            sg = activeCol.g;
+            sb = activeCol.b;
           }
 
           const sAlpha = Math.min(1, sp.heat * 2.4);
-          const sPxOff = parallaxRef ? -parallaxRef.current.x * 24 : 0;
-          const sPyOff = parallaxRef ? -parallaxRef.current.y * 16 : 0;
           ctx.fillStyle = `rgba(${sr}, ${sg}, ${sb}, ${sAlpha})`;
-          ctx.fillText(sp.char, sp.x + sPxOff, sp.y + sPyOff);
+          ctx.fillText(sp.char, sp.x, sp.y);
         }
       }
 
@@ -849,14 +926,13 @@ export default function AsciiCanvas({
       window.removeEventListener("mouseleave", handleMouseLeave);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [imageSrc, cellSize, isLoading, togglePalette, alignCenter, scrollProgressRef, parallaxRef, bulbAnchorRef]);
+  }, [imageSrc, cellSize, isLoading, togglePalette, alignCenter, scrollProgressRef, bulbAnchorRef, bulbOnRef]);
 
   return (
     <div
       ref={containerRef}
       className={`w-full h-full select-none pointer-events-auto cursor-pointer transition-opacity duration-700 ease-out ${isLoading ? "opacity-0" : "opacity-100"
         } ${className}`}
-      title="Haz clic para expandir una onda de color"
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
     </div>

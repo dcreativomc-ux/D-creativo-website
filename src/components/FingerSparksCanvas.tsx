@@ -6,6 +6,7 @@ interface FingerSparksCanvasProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
   scrollProgressRef: React.MutableRefObject<number>;
   onFirstBurst?: () => void;
+  onBurst?: () => void;
   onVisibilityChange?: (visible: boolean) => void;
 }
 
@@ -70,7 +71,7 @@ function computeFingertips(
   } else if (w < 768) {
     handW = w * 0.42;
   } else {
-    handW = Math.min(640, w * 0.44);
+    handW = w * 0.44;
   }
   const handH = h;
 
@@ -200,17 +201,20 @@ export default function FingerSparksCanvas({
   containerRef,
   scrollProgressRef,
   onFirstBurst,
+  onBurst,
   onVisibilityChange,
 }: FingerSparksCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const onFirstBurstRef = useRef(onFirstBurst);
+  const onBurstRef = useRef(onBurst);
   const onVisibilityChangeRef = useRef(onVisibilityChange);
 
   useEffect(() => {
     onFirstBurstRef.current = onFirstBurst;
+    onBurstRef.current = onBurst;
     onVisibilityChangeRef.current = onVisibilityChange;
-  }, [onFirstBurst, onVisibilityChange]);
+  }, [onFirstBurst, onBurst, onVisibilityChange]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -247,6 +251,7 @@ export default function FingerSparksCanvas({
     let cycleTimer = cycleDuration - 600;
     let burstDuration = 520;
     let hasFiredFirstBurst = false;
+    let hasFiredCurrentBurst = false;
     let currentSnapshot: BoltSnapshot | null = null;
     let prevSnapshot: BoltSnapshot | null = null;
     let lastProgress = -1;
@@ -332,6 +337,7 @@ export default function FingerSparksCanvas({
 
       if (cycleTimer >= cycleDuration + burstDuration) {
         cycleTimer = 0;
+        hasFiredCurrentBurst = false;
         burstDuration = 420 + Math.random() * 220;
       }
 
@@ -342,6 +348,10 @@ export default function FingerSparksCanvas({
         if (!hasFiredFirstBurst && t >= 0.15) {
           hasFiredFirstBurst = true;
           onFirstBurstRef.current?.();
+        }
+        if (!hasFiredCurrentBurst && t >= 0.12) {
+          hasFiredCurrentBurst = true;
+          onBurstRef.current?.();
         }
       }
 
@@ -406,7 +416,7 @@ export default function FingerSparksCanvas({
       }
 
       const pulse = 0.82 + Math.sin(now * 0.005) * 0.18;
-      const glowRadius = isMobile ? 20 : 30;
+      const glowRadius = isMobile ? 20 : Math.min(48, Math.max(30, cachedW * 0.02));
       drawBloom(
         left.x,
         left.y,

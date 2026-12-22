@@ -5,10 +5,10 @@ import { usePreloader } from "@/context/PreloaderContext";
 import { useColorPalette } from "@/context/ColorPaletteContext";
 
 interface HeroThinkerWebGLProps {
-  /** 0.0 -> 1.0 scroll progress across the Hero sticky runway */
+  /** 0.0 -> 1.25+ scroll progress across the Hero sticky runway */
   scrollProgressRef: React.MutableRefObject<number>;
-  /** Smoothed normalized pointer (-1..1) for deep 3D camera parallax */
-  mouseParallaxRef: React.MutableRefObject<{ x: number; y: number }>;
+  /** Shared flag synced with whether the user toggled the Edison bulb ON/OFF */
+  bulbOnRef: React.MutableRefObject<boolean>;
   imageSrc?: string;
   cellSize?: number;
   className?: string;
@@ -23,20 +23,21 @@ const DENSITY_CHARS = [
   " ", "·", "•", "⚹", "+", "✱", "◇", "❖", "✦", "✱", "✧", "❖", "⚹",
 ];
 
-const HERO_VOLUME_GLYPHS = ["✦", "❖", "✱", "◇", "⚹", "+", "◆", "✧", "•", "▪"];
+// Same refined glyphs that compose the Thinker ASCII sculpture
+const SWARM_GLYPHS = ["·", "•", "✦", "✱", "✧", "❖", "◇", "⚹", "+", "▪"];
 const SPARK_GLYPHS = ["✦", "✱", "✧", "⚹", "+", "*", "•", "·", "◇"];
 
 const ATLAS_CHARS: string[] = Array.from(
   new Set([
     ...DENSITY_CHARS.filter((c) => c !== " "),
-    ...HERO_VOLUME_GLYPHS,
+    ...SWARM_GLYPHS,
     ...SPARK_GLYPHS,
   ])
 );
 const CHAR_TO_ATLAS = new Map<string, number>();
 ATLAS_CHARS.forEach((ch, idx) => CHAR_TO_ATLAS.set(ch, idx));
 
-const HERO_ATLAS_INDICES = HERO_VOLUME_GLYPHS.map((ch) => CHAR_TO_ATLAS.get(ch) ?? 0);
+const SWARM_ATLAS_INDICES = SWARM_GLYPHS.map((ch) => CHAR_TO_ATLAS.get(ch) ?? 0);
 const SPARK_ATLAS_INDICES = SPARK_GLYPHS.map((ch) => CHAR_TO_ATLAS.get(ch) ?? 0);
 
 const ATLAS_COLS = 8;
@@ -48,16 +49,13 @@ precision highp float;
 layout(location = 0) in vec2 aQuad;
 layout(location = 1) in vec4 aInstPos;  // x=px, y=py, z=size, w=angle
 layout(location = 2) in vec4 aInstCol;  // r, g, b, a
-layout(location = 3) in vec3 aInstMeta; // x=glyphIdx, y=volumeWeight, z=depthShade
+layout(location = 3) in float aGlyphIdx;
 
 uniform vec2 uResolution;
 uniform vec2 uAtlasGrid;
 
 out vec2 vUv;
-out vec2 vLocalUv;
 out vec4 vColor;
-out float vVol;
-out float vDepthShade;
 
 void main() {
   float c = cos(aInstPos.w);
@@ -73,15 +71,12 @@ void main() {
 
   gl_Position = vec4(ndc, 0.0, 1.0);
 
-  float idx = floor(aInstMeta.x + 0.5);
+  float idx = floor(aGlyphIdx + 0.5);
   float col = mod(idx, uAtlasGrid.x);
   float row = floor(idx / uAtlasGrid.x);
   vec2 localUv = aQuad + 0.5;
   vUv = (vec2(col, row) + localUv) / uAtlasGrid;
-  vLocalUv = localUv;
   vColor = aInstCol;
-  vVol = aInstMeta.y;
-  vDepthShade = aInstMeta.z;
 }
 `;
 
@@ -89,49 +84,17 @@ const FRAGMENT_SHADER = `#version 300 es
 precision highp float;
 
 in vec2 vUv;
-in vec2 vLocalUv;
 in vec4 vColor;
-in float vVol;
-in float vDepthShade;
 
 uniform sampler2D uAtlas;
-uniform vec2 uAtlasGrid;
 
 out vec4 fragColor;
 
 void main() {
-  float frontMask = texture(uAtlas, vUv).a;
-
-  if (vVol < 0.03) {
-    float alpha = frontMask * vColor.a;
-    if (alpha < 0.012) discard;
-    fragColor = vec4(vColor.rgb, alpha);
-    return;
-  }
-
-  vec2 cellSizeUv = 1.0 / uAtlasGrid;
-  vec2 extrudeOff = vec2(-0.044, -0.054) * cellSizeUv * vVol;
-  vec2 hiOff = vec2(0.022, 0.026) * cellSizeUv * vVol;
-
-  vec2 cellMin = floor(vUv * uAtlasGrid) * cellSizeUv + cellSizeUv * 0.02;
-  vec2 cellMax = (floor(vUv * uAtlasGrid) + 1.0) * cellSizeUv - cellSizeUv * 0.02;
-
-  float backMask = texture(uAtlas, clamp(vUv + extrudeOff, cellMin, cellMax)).a;
-  float hiMask = texture(uAtlas, clamp(vUv + hiOff, cellMin, cellMax)).a;
-
-  float faceGrad = mix(0.72, 1.20, clamp((1.0 - vLocalUv.y) * 0.65 + (1.0 - vLocalUv.x) * 0.35, 0.0, 1.0));
-  float rimHighlight = max(0.0, frontMask - hiMask) * 0.48 * vVol;
-
-  vec3 sideCol = vColor.rgb * 0.34;
-  vec3 frontCol = min(vec3(1.0), vColor.rgb * mix(1.0, faceGrad * mix(0.64, 1.16, vDepthShade), vVol) + vec3(rimHighlight));
-
-  float sideOnly = max(0.0, backMask - frontMask) * vVol;
-  float totalMask = clamp(frontMask + sideOnly * 0.88, 0.0, 1.0);
-  float alpha = totalMask * vColor.a;
+  float mask = texture(uAtlas, vUv).a;
+  float alpha = mask * vColor.a;
   if (alpha < 0.015) discard;
-
-  vec3 finalCol = mix(sideCol, frontCol, clamp(frontMask / max(0.001, totalMask), 0.0, 1.0));
-  fragColor = vec4(finalCol, alpha);
+  fragColor = vec4(vColor.rgb, alpha);
 }
 `;
 
@@ -149,7 +112,7 @@ function compileShader(gl: WebGL2RenderingContext, type: number, source: string)
 }
 
 function createGlyphAtlasCanvas(monoFamily: string): HTMLCanvasElement {
-  const cellPx = 96;
+  const cellPx = 80;
   const atlas = document.createElement("canvas");
   atlas.width = ATLAS_COLS * cellPx;
   atlas.height = ATLAS_ROWS * cellPx;
@@ -179,39 +142,44 @@ function smoothstep(e0: number, e1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-interface TransitionGlyph {
+interface SwarmGlyph {
+  // Exact flush-bottom Thinker ASCII destination (ZERO camera drift!)
   origX: number;
   origY: number;
   baseGlyph: number;
-  heroGlyph: number;
+  swarmGlyph: number;
   baseAlpha: number;
-  brightness: number;
   isBulb: boolean;
-  // Independent slow 3D wander parameters (each glyph "en su rollo" with deep 3D Z-parallax!)
-  anchorX: number;
-  anchorY: number;
-  anchorZ: number;
-  wanderAmpX: number;
-  wanderAmpY: number;
-  wanderAmpZ: number;
-  freqX: number;
-  freqY: number;
-  freqZ: number;
-  phaseX: number;
-  phaseY: number;
-  phaseZ: number;
-  heroSize: number;
-  heroRotBase: number;
-  heroRotAmp: number;
-  heroRotFreq: number;
-  isHeroFloat: boolean;
+  // Asymmetric multi-lobe beehive ("colmena de abejas") home coordinates
+  homeX: number;
+  homeY: number;
+  homeZ: number;
+  // Dynamic spring-damped hover/tap agitation offset (disturbed locally, always returns home!)
+  offX: number;
+  offY: number;
+  velX: number;
+  velY: number;
+  excitement: number; // 0 calm buzz -> 1 agitated buzz
+  // Organic incommensurate multi-harmonic buzzing
+  buzzAmpX: number;
+  buzzAmpY: number;
+  buzzFreqX: number;
+  buzzFreqY: number;
+  phase1: number;
+  phase2: number;
+  swarmSize: number;
+  rotBase: number;
+  rotSpeed: number;
+  isSwarmMember: boolean;
+  isScout: boolean;
   convergeDelay: number;
-  // Shockwave & bulb explosion exit trajectory
+  // Full-screen 3D fly-out exit trajectory (flies right past screen edges!)
   exitDelay: number;
   blastDirX: number;
   blastDirY: number;
   blastSpeed: number;
   blastGrav: number;
+  blastZoom: number;
 }
 
 interface ExplosionShard {
@@ -230,12 +198,11 @@ interface ExplosionShard {
 
 export default function HeroThinkerWebGL({
   scrollProgressRef,
-  mouseParallaxRef,
+  bulbOnRef,
   imageSrc = "/Thinkerr.jpeg",
   cellSize = 6.5,
   className = "",
 }: HeroThinkerWebGLProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const { isLoading } = usePreloader();
   const { colorMode } = useColorPalette();
@@ -248,21 +215,11 @@ export default function HeroThinkerWebGL({
   useEffect(() => {
     if (isLoading) return;
 
-    const container = containerRef.current;
     const canvas = canvasRef.current;
-    if (!container || !canvas) return;
+    if (!canvas) return;
 
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let isInViewport = true;
     let isDestroyed = false;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        isInViewport = entries[0]?.isIntersecting ?? true;
-      },
-      { rootMargin: "180px" }
-    );
-    observer.observe(container);
 
     const gl = canvas.getContext("webgl2", {
       alpha: true,
@@ -285,7 +242,7 @@ export default function HeroThinkerWebGL({
     let uAtlasGridLoc: WebGLUniformLocation | null = null;
 
     const MAX_INSTANCES = 14000;
-    const STRIDE_FLOATS = 11;
+    const STRIDE_FLOATS = 9; // x, y, size, angle, r, g, b, a, glyphIdx
     const instData = new Float32Array(MAX_INSTANCES * STRIDE_FLOATS);
 
     const uploadAtlasTexture = (family: string) => {
@@ -342,7 +299,7 @@ export default function HeroThinkerWebGL({
         gl.vertexAttribDivisor(2, 1);
 
         gl.enableVertexAttribArray(3);
-        gl.vertexAttribPointer(3, 3, gl.FLOAT, false, strideBytes, 8 * 4);
+        gl.vertexAttribPointer(3, 1, gl.FLOAT, false, strideBytes, 8 * 4);
         gl.vertexAttribDivisor(3, 1);
 
         gl.bindVertexArray(null);
@@ -369,13 +326,56 @@ export default function HeroThinkerWebGL({
       }
     }
 
-    let particles: TransitionGlyph[] = [];
+    let particles: SwarmGlyph[] = [];
     let explosionShards: ExplosionShard[] = [];
     let bulbCenter = { x: 0, y: 0, r: 60 };
     let activeCellSize = cellSize;
     let lastWidth = 0;
     let lastHeight = 0;
     let dpr = 1;
+
+    // Continuous pointer (desktop hover) + decaying tap pulse (mobile / iPad touch!)
+    let pointerX = -9999;
+    let pointerY = -9999;
+    let tapPulseX = -9999;
+    let tapPulseY = -9999;
+    let tapPulseStrength = 0;
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return; // Touch handled by tap/drag pulse
+      pointerX = e.clientX;
+      pointerY = e.clientY;
+    };
+
+    const onPointerLeave = () => {
+      pointerX = -9999;
+      pointerY = -9999;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      // On desktop, particles react fluidly to HOVER; on mobile/iPad (touch), they react to TAP/CLICK!
+      if (e.pointerType !== "touch") return;
+      if (scrollProgressRef.current > 0.40) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("button") || target?.closest("a") || target?.closest("header")) return;
+      tapPulseX = e.clientX;
+      tapPulseY = e.clientY;
+      tapPulseStrength = 1.0;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (scrollProgressRef.current > 0.40) return;
+      const touch = e.touches[0];
+      if (!touch) return;
+      tapPulseX = touch.clientX;
+      tapPulseY = touch.clientY;
+      tapPulseStrength = Math.max(tapPulseStrength, 0.82);
+    };
+
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    document.addEventListener("pointerleave", onPointerLeave, { passive: true });
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
 
     const img = new Image();
     img.src = imageSrc;
@@ -385,22 +385,27 @@ export default function HeroThinkerWebGL({
     const computePoints = (targetWidth: number, targetHeight: number) => {
       if (!img.complete || img.naturalWidth === 0 || !offCtx) return;
 
-      // Exact matching framing with AsciiCanvas (alignCenter) so cross-fade handoff is sub-pixel accurate!
-      const topReserve = Math.max(66, Math.min(82, targetHeight * 0.085));
-      const bottomReserve = Math.max(8, Math.min(24, targetHeight * 0.02));
-      const availH = Math.max(100, targetHeight - topReserve - bottomReserve);
-      const availW = Math.min(targetWidth * 0.94, targetWidth >= 1024 ? 780 : 640);
+      // Exact flush-bottom framing matching AsciiCanvas.tsx (ZERO bottom padding/margin!)
+      const topReserve = Math.max(62, Math.min(78, targetHeight * 0.08));
+      const availableHeight = Math.max(120, targetHeight - topReserve);
+      const availableWidth =
+        targetWidth >= 1024
+          ? Math.min(targetWidth * 0.72, 1120)
+          : targetWidth >= 640
+          ? Math.min(targetWidth * 0.94, 660)
+          : targetWidth * 0.98;
 
       const imgAspect = img.naturalWidth / img.naturalHeight;
-      let drawH = availH;
+      let drawH = availableHeight;
       let drawW = drawH * imgAspect;
-      if (drawW > availW) {
-        drawW = availW;
+      if (drawW > availableWidth) {
+        drawW = availableWidth;
         drawH = drawW / imgAspect;
       }
 
       const destX = (targetWidth - drawW) * 0.5;
-      const destY = topReserve + (availH - drawH) * 0.5;
+      // Anchor Thinker FLUSH to the bottom edge of the viewport!
+      const destY = targetHeight - drawH;
 
       const minCols = 86;
       const effCell = Math.min(cellSize, Math.max(3.0, drawW / minCols));
@@ -421,18 +426,27 @@ export default function HeroThinkerWebGL({
       let bulbMaxX = -Infinity;
       let bulbMinY = Infinity;
       let bulbMaxY = -Infinity;
+      let wSum = 0;
+      let wxSum = 0;
+      let wySum = 0;
 
-      let seed = 427193;
+      let seed = 739151;
       const rand = () => {
         seed = (seed * 16807) % 2147483647;
         return (seed - 1) / 2147483646;
+      };
+
+      // Box-Muller Gaussian helper for natural organic beehive density falloff
+      const gauss = () => {
+        const u = Math.max(0.0001, rand());
+        const v = rand();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
       };
 
       const rawPts: {
         posX: number;
         posY: number;
         r: number;
-        c: number;
         baseGlyph: number;
         brightness: number;
         isBulb: boolean;
@@ -461,13 +475,18 @@ export default function HeroThinkerWebGL({
             if (posX > bulbMaxX) bulbMaxX = posX;
             if (posY < bulbMinY) bulbMinY = posY;
             if (posY > bulbMaxY) bulbMaxY = posY;
+            if (r / rows < 0.285 && brightness > 0.22) {
+              const w = brightness * brightness;
+              wSum += w;
+              wxSum += posX * w;
+              wySum += posY * w;
+            }
           }
 
           rawPts.push({
             posX,
             posY,
             r,
-            c,
             baseGlyph: CHAR_TO_ATLAS.get(baseChar) ?? 0,
             brightness,
             isBulb,
@@ -477,110 +496,137 @@ export default function HeroThinkerWebGL({
 
       if (bulbMinX < Infinity) {
         bulbCenter = {
-          x: (bulbMinX + bulbMaxX) * 0.5,
-          y: (bulbMinY + bulbMaxY) * 0.5,
-          r: Math.max(bulbMaxX - bulbMinX, bulbMaxY - bulbMinY) * 0.56,
+          x: wSum > 0 ? wxSum / wSum : (bulbMinX + bulbMaxX) * 0.5,
+          y: wSum > 0 ? wySum / wSum : (bulbMinY + bulbMaxY) * 0.5,
+          r: Math.max(bulbMaxX - bulbMinX, bulbMaxY - bulbMinY) * 0.54,
         };
       } else {
         bulbCenter = { x: destX + drawW * 0.65, y: destY + drawH * 0.18, r: 60 };
       }
 
+      // Asymmetric organic beehive lobes (NOT a circle!) concentrated in center-upper area above D-CREATIVO
       const minDim = Math.min(targetWidth, targetHeight);
-      const nextParticles: TransitionGlyph[] = [];
+      const isCompact = targetWidth < 640;
+      const hiveCx = targetWidth * 0.5;
+      const hiveCy = targetHeight * (isCompact ? 0.39 : 0.41);
+
+      const lobes = [
+        { ox: -0.02 * minDim, oy: -0.03 * minDim, rx: (isCompact ? 0.19 : 0.17) * minDim, ry: (isCompact ? 0.14 : 0.14) * minDim, weight: 0.38 },
+        { ox: -0.14 * minDim, oy: -0.12 * minDim, rx: (isCompact ? 0.13 : 0.13) * minDim, ry: (isCompact ? 0.10 : 0.10) * minDim, weight: 0.22 },
+        { ox: 0.14 * minDim, oy: 0.03 * minDim, rx: (isCompact ? 0.14 : 0.14) * minDim, ry: (isCompact ? 0.11 : 0.10) * minDim, weight: 0.22 },
+        { ox: 0.04 * minDim, oy: 0.12 * minDim, rx: (isCompact ? 0.11 : 0.11) * minDim, ry: (isCompact ? 0.08 : 0.09) * minDim, weight: 0.18 },
+      ];
+
+      const pickLobe = () => {
+        const p = rand();
+        let acc = 0;
+        for (let k = 0; k < lobes.length; k++) {
+          acc += lobes[k].weight;
+          if (p <= acc) return lobes[k];
+        }
+        return lobes[0];
+      };
+
+      const screenDiag = Math.hypot(targetWidth, targetHeight);
+      const nextParticles: SwarmGlyph[] = [];
+      // Richer, denser visible swarm on mobile (iPhone/iPad) so it reads just as vividly as desktop!
+      const swarmStride = isCompact ? 2 : 3;
 
       for (let i = 0; i < rawPts.length; i++) {
         const rp = rawPts[i];
-        const isWide = rand() < 0.26;
-        const gx = rand() + rand() - 1.0;
-        const gy = rand() + rand() - 1.0;
-        const spreadScale = isWide ? minDim * 0.78 : minDim * 0.46;
+        const isScout = rand() < (isCompact ? 0.18 : 0.15);
+        const lobe = pickLobe();
 
-        const anchorX = gx * spreadScale * ((targetWidth / Math.max(1, targetHeight)) * 0.76);
-        const anchorY = gy * spreadScale * 0.84;
-        // Deep 3D Z span (-1.15 far background .. +1.15 close foreground!) for strong 3D mouse depth parallax
-        const anchorZ = (rand() * 2 - 1) * 1.15;
+        const gx = Math.max(-2.4, Math.min(2.4, gauss()));
+        const gy = Math.max(-2.4, Math.min(2.4, gauss()));
+        const scoutMul = isScout ? 1.85 : 1.0;
 
-        const isHeroFloat = i % 9 === 0 || (isWide && i % 4 === 0);
-        const heroSize = isWide
-          ? (targetWidth >= 768 ? 19 : 14) + rand() * 22
-          : (targetWidth >= 768 ? 22 : 16) + Math.pow(rand(), 1.32) * 34;
+        const homeX = hiveCx + lobe.ox + gx * lobe.rx * scoutMul;
+        const homeY = hiveCy + lobe.oy + gy * lobe.ry * scoutMul;
+        const homeZ = gauss() * 110;
 
-        const heroGlyph = HERO_ATLAS_INDICES[Math.floor(rand() * HERO_ATLAS_INDICES.length)];
+        // Dense teeming hive (+5% larger desktop; boosted crisp visibility on mobile!)
+        const isSwarmMember = i % swarmStride === 0 || (isScout && i % 2 === 0);
+        const swarmSize = isCompact
+          ? (isScout ? 6.4 : 7.2) + Math.pow(rand(), 1.25) * 9.8
+          : (isScout ? 5.8 + rand() * 5.2 : 6.4 + Math.pow(rand(), 1.35) * 12.2) * 1.05;
 
         const heightNorm = 1 - rp.r / Math.max(1, rows);
         const convergeDelay = rp.isBulb
-          ? 0.20 + rand() * 0.16
+          ? 0.18 + rand() * 0.15
           : Math.min(0.28, heightNorm * 0.16 + rand() * 0.12);
 
-        // Shockwave exit radiates OUTWARD from the exploding Edison lightbulb!
+        // Dramatic full-screen 3D fly-out exit radiating from bulb across the whole screen (beyond edges!)
         const dxBulb = rp.posX - bulbCenter.x;
         const dyBulb = rp.posY - bulbCenter.y;
         const distBulb = Math.hypot(dxBulb, dyBulb);
         const normDistBulb = Math.min(1, distBulb / Math.max(1, drawH * 0.92));
 
-        // Bulb pieces shatter IMMEDIATELY on scroll exit; head/shoulders/torso follow smoothly behind the shockwave!
         const exitDelay = rp.isBulb
-          ? rand() * 0.06
-          : 0.06 + normDistBulb * 0.34 + rand() * 0.10;
+          ? rand() * 0.05
+          : 0.05 + normDistBulb * 0.28 + rand() * 0.10;
 
         const blastAngle =
-          Math.atan2(dyBulb, dxBulb) + (rand() - 0.5) * (rp.isBulb ? 1.5 : 0.9);
+          Math.atan2(dyBulb, dxBulb) + (rand() - 0.5) * (rp.isBulb ? 1.6 : 1.05);
+        // Strong enough so particles literally fly OFF the screen borders in 3D!
         const blastSpeed = rp.isBulb
-          ? 260 + rand() * 440
-          : 120 + rand() * 250;
+          ? screenDiag * (0.48 + rand() * 0.42)
+          : screenDiag * (0.36 + rand() * 0.44);
 
         nextParticles.push({
           origX: rp.posX,
           origY: rp.posY,
           baseGlyph: rp.baseGlyph,
-          heroGlyph,
+          swarmGlyph: SWARM_ATLAS_INDICES[Math.floor(rand() * SWARM_ATLAS_INDICES.length)],
           baseAlpha: Math.min(1, Math.max(0.28, rp.brightness * 1.15)),
-          brightness: rp.brightness,
           isBulb: rp.isBulb,
-          anchorX,
-          anchorY,
-          anchorZ,
-          wanderAmpX: (isWide ? 50 : 30) + rand() * 54,
-          wanderAmpY: (isWide ? 44 : 26) + rand() * 48,
-          wanderAmpZ: 60 + rand() * 110,
-          freqX: 0.20 + rand() * 0.34,
-          freqY: 0.18 + rand() * 0.32,
-          freqZ: 0.16 + rand() * 0.28,
-          phaseX: rand() * Math.PI * 2,
-          phaseY: rand() * Math.PI * 2,
-          phaseZ: rand() * Math.PI * 2,
-          heroSize,
-          heroRotBase: (rand() - 0.5) * 1.6,
-          heroRotAmp: 0.28 + rand() * 0.55,
-          heroRotFreq: 0.24 + rand() * 0.42,
-          isHeroFloat,
+          homeX,
+          homeY,
+          homeZ,
+          offX: 0,
+          offY: 0,
+          velX: 0,
+          velY: 0,
+          excitement: 0,
+          buzzAmpX: (isScout ? 36 : 22) + rand() * (isScout ? 40 : 28),
+          buzzAmpY: (isScout ? 30 : 18) + rand() * (isScout ? 34 : 24),
+          buzzFreqX: 0.72 + rand() * 0.92,
+          buzzFreqY: 0.68 + rand() * 0.88,
+          phase1: rand() * Math.PI * 2,
+          phase2: rand() * Math.PI * 2,
+          swarmSize,
+          rotBase: rand() * Math.PI * 2,
+          rotSpeed: (rand() - 0.5) * 1.15,
+          isSwarmMember,
+          isScout,
           convergeDelay,
           exitDelay,
           blastDirX: Math.cos(blastAngle),
           blastDirY: Math.sin(blastAngle),
           blastSpeed,
-          blastGrav: rp.isBulb ? 240 + rand() * 260 : 40 + rand() * 90,
+          blastGrav: rp.isBulb ? 260 + rand() * 280 : 30 + rand() * 120,
+          blastZoom: 0.75 + rand() * 2.1, // Flies "toward/past the camera" in 3D!
         });
       }
 
-      // Dedicated incandescent golden explosion sparks bursting out of the lightbulb when Thinker starts deforming!
+      // Dedicated golden explosion shards that burst past the entire viewport edges
       const shards: ExplosionShard[] = [];
-      const shardCount = targetWidth >= 768 ? 115 : 70;
+      const shardCount = targetWidth >= 768 ? 130 : 75;
       for (let s = 0; s < shardCount; s++) {
         const ang = (s / shardCount) * Math.PI * 2 + (rand() - 0.5) * 0.45;
-        const radialStart = rand() * bulbCenter.r * 0.72;
+        const radialStart = rand() * bulbCenter.r * 0.7;
         shards.push({
           originOffX: Math.cos(ang) * radialStart,
           originOffY: Math.sin(ang) * radialStart,
           dirX: Math.cos(ang),
-          dirY: Math.sin(ang) - 0.22 * rand(),
-          speed: 220 + Math.pow(rand(), 0.75) * 560,
-          gravity: 220 + rand() * 340,
-          size: (targetWidth >= 768 ? 10 : 8) + rand() * 18,
+          dirY: Math.sin(ang) - 0.14 * rand(),
+          speed: screenDiag * (0.45 + Math.pow(rand(), 0.75) * 0.55),
+          gravity: 220 + rand() * 320,
+          size: (targetWidth >= 768 ? 8 : 6) + rand() * 16,
           glyphIdx: SPARK_ATLAS_INDICES[Math.floor(rand() * SPARK_ATLAS_INDICES.length)],
-          rotSpeed: (rand() - 0.5) * 8.0,
+          rotSpeed: (rand() - 0.5) * 9.0,
           delay: rand() * 0.08,
-          hotness: 0.55 + rand() * 0.45,
+          hotness: 0.6 + rand() * 0.4,
         });
       }
 
@@ -590,16 +636,19 @@ export default function HeroThinkerWebGL({
 
     let rafId = 0;
     const startTime = performance.now();
-    let smoothScroll = 0;
+    let lastFrameTime = startTime;
 
     const render = (now: number) => {
       rafId = requestAnimationFrame(render);
-      if (!isInViewport) return;
 
-      const rect = container.getBoundingClientRect();
+      const dt = Math.min(0.032, Math.max(0.004, (now - lastFrameTime) * 0.001));
+      lastFrameTime = now;
+
+      // Match the exact fixed 100svh canvas box (excludes scrollbar & immune to iOS Safari URL bar jumps!)
+      const targetWidth = Math.max(1, Math.round(canvas.clientWidth));
+      const targetHeight = Math.max(1, Math.round(canvas.clientHeight));
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const targetWidth = Math.floor(rect.width);
-      const targetHeight = Math.floor(rect.height);
+
       if (targetWidth <= 1 || targetHeight <= 1) return;
 
       if (targetWidth !== lastWidth || targetHeight !== lastHeight) {
@@ -607,8 +656,6 @@ export default function HeroThinkerWebGL({
         lastHeight = targetHeight;
         canvas.width = Math.floor(targetWidth * dpr);
         canvas.height = Math.floor(targetHeight * dpr);
-        canvas.style.width = `${targetWidth}px`;
-        canvas.style.height = `${targetHeight}px`;
         if (gl) {
           gl.viewport(0, 0, canvas.width, canvas.height);
         } else if (ctx2d) {
@@ -622,24 +669,27 @@ export default function HeroThinkerWebGL({
       }
       if (particles.length === 0) return;
 
-      const rawScroll = scrollProgressRef.current;
-      smoothScroll += (rawScroll - smoothScroll) * 0.14;
-      if (Math.abs(rawScroll - smoothScroll) < 0.0004) smoothScroll = rawScroll;
+      // Read HeroSection's single authoritative smoothScroll directly (ZERO double-lerp desync or flicker!)
+      const smoothScroll = scrollProgressRef.current;
 
-      // Handoff curve:
-      // 0.00 -> 0.46: WebGL sculpted 3D floating glyphs converge cleanly onto the Thinker's silhouette
-      // 0.39 -> 0.48: Smooth cross-fade OUT of WebGL as exact original Canvas2D AsciiCanvas takes over at 100%!
-      // 0.48 -> 0.63: Original Canvas2D AsciiCanvas owns the stage completely (WebGL stays clear = 0 overlap!)
-      // 0.63 -> 0.70: WebGL smoothly takes back over right as the Edison bulb EXPLODES!
-      // 0.64 -> 1.00: Blazing golden bulb explosion + slow shockwave unraveling of the Thinker!
-      const assembleT = smoothstep(0.04, 0.46, smoothScroll);
-      const handoffToOriginal = smoothstep(0.39, 0.48, smoothScroll);
-      const handoffBackForBlast = smoothstep(0.63, 0.70, smoothScroll);
-      const exitGlobalT = smoothstep(0.64, 1.0, smoothScroll);
+      // Once particles have finished flying off screen past 1.24, keep canvas clear for zero wasted GPU
+      if (smoothScroll > 1.24) {
+        if (gl) {
+          gl.clearColor(0, 0, 0, 0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+        } else if (ctx2d) {
+          ctx2d.clearRect(0, 0, targetWidth, targetHeight);
+        }
+        return;
+      }
 
-      // WebGL visibility envelope: 1.0 during Act 1 & convergence, 0.0 during original AsciiCanvas showcase, 1.0 during bulb explosion & dissolve!
+      // Frame-locked handoff curves matching HeroSection.tsx 1:1 (ZERO flicker, ZERO jump!)
+      const assembleT = smoothstep(0.05, 0.43, smoothScroll);
+      const handoffToOriginal = smoothstep(0.41, 0.49, smoothScroll);
+      const handoffBackForBlast = smoothstep(0.60, 0.67, smoothScroll);
+      const exitGlobalT = smoothstep(0.65, 1.20, smoothScroll);
+
       const webglEnvelope = Math.max(1 - handoffToOriginal, handoffBackForBlast);
-
       if (webglEnvelope < 0.005) {
         if (gl) {
           gl.clearColor(0, 0, 0, 0);
@@ -651,23 +701,26 @@ export default function HeroThinkerWebGL({
       }
 
       const elapsed = prefersReducedMotion ? 0 : (now - startTime) * 0.001;
-      const mp = mouseParallaxRef.current;
 
-      // AMPLIFIED 3D depth parallax (deeper yaw/pitch + stronger lateral perspective axis on mouse move!)
-      const camYaw = mp.x * 0.56;
-      const camPitch = -mp.y * 0.36;
-      const cosYaw = Math.cos(camYaw);
-      const sinYaw = Math.sin(camYaw);
-      const cosPitch = Math.cos(camPitch);
-      const sinPitch = Math.sin(camPitch);
+      // Decay touch/tap pulse smoothly on mobile & iPad
+      if (tapPulseStrength > 0.005) {
+        tapPulseStrength *= Math.pow(0.22, dt);
+      } else {
+        tapPulseStrength = 0;
+      }
 
-      const syncedPxOff = -mp.x * 24;
-      const syncedPyOff = -mp.y * 16;
+      const interactActive = smoothScroll < 0.38;
+      const agitateX = tapPulseStrength > 0.05 ? tapPulseX : pointerX;
+      const agitateY = tapPulseStrength > 0.05 ? tapPulseY : pointerY;
+      const agitatePower = tapPulseStrength > 0.05 ? tapPulseStrength * 1.25 : 1.0;
+      const hasAgitator = interactActive && agitateX > -5000;
+      const agitateRadius = targetWidth < 640 ? 125 : 185;
+      const agitateRadius2 = agitateRadius * agitateRadius;
 
       const activeBaseCol = COLOR_PALETTE[colorModeRef.current];
-      const cloudCx = targetWidth * 0.5;
-      const cloudCy = targetHeight * 0.41;
-      const thinkerQuadSize = activeCellSize * 1.12;
+      const bulbIsOn = bulbOnRef.current;
+      // Match Canvas2D Geist Mono cap-height/em-box size visually so cross-fade is invisible!
+      const thinkerQuadSize = activeCellSize * 1.24;
 
       let instCount = 0;
       const numPts = particles.length;
@@ -676,68 +729,106 @@ export default function HeroThinkerWebGL({
         const pt = particles[i];
 
         const span = Math.max(0.24, 1 - pt.convergeDelay);
-        const localRaw = (assembleT - pt.convergeDelay) / span;
-        const localClamped = clamp01(localRaw);
+        const localClamped = clamp01((assembleT - pt.convergeDelay) / span);
         const invL = 1 - localClamped;
         const formT = 1 - invL * invL * invL;
-        const floatWeight = 1 - formT;
+        const swarmWeight = 1 - formT;
 
-        let floatX = pt.origX;
-        let floatY = pt.origY;
-        let floatDepthScale = 1;
-        let floatDepthNorm = 0.5;
-        let floatAlphaMul = 1;
+        let sx = pt.origX;
+        let sy = pt.origY;
+        let swarmAlphaMul = 1;
         let glyphAngle = 0;
+        let depthNorm = 0.5;
 
-        if (floatWeight > 0.002) {
-          // Slow, calm, independent 3D wander ("cada una en su rollo") with deep Z parallax!
-          const wx =
-            pt.anchorX +
-            Math.sin(elapsed * pt.freqX + pt.phaseX) * pt.wanderAmpX +
-            Math.cos(elapsed * pt.freqY * 0.62 + pt.phaseZ) * (pt.wanderAmpX * 0.38);
-          const wy =
-            pt.anchorY +
-            Math.cos(elapsed * pt.freqY + pt.phaseY) * pt.wanderAmpY +
-            Math.sin(elapsed * pt.freqX * 0.58 + pt.phaseX) * (pt.wanderAmpY * 0.36);
-          const wz = pt.anchorZ * 340 + Math.sin(elapsed * pt.freqZ + pt.phaseZ) * pt.wanderAmpZ;
+        if (swarmWeight > 0.002) {
+          // Responsive, graceful dispersion on desktop HOVER (and tap on mobile/iPad!) then silky return home
+          if (!prefersReducedMotion && pt.isSwarmMember && swarmWeight > 0.15) {
+            if (hasAgitator) {
+              const dx = pt.homeX + pt.offX - agitateX;
+              const dy = pt.homeY + pt.offY - agitateY;
+              const d2 = dx * dx + dy * dy;
+              if (d2 < agitateRadius2 && d2 > 0.1) {
+                const dist = Math.sqrt(d2);
+                const prox = 1 - dist / agitateRadius;
+                const nx = dx / dist;
+                const ny = dy / dist;
+                // Fluid radial parting + tangential swirl so particles glide around the cursor instead of snapping straight out
+                const push = (760 + prox * 1120) * agitatePower * prox * dt;
+                const swirl = (380 + prox * 520) * agitatePower * prox * dt;
+                pt.velX += (nx * push - ny * swirl);
+                pt.velY += (ny * push + nx * swirl);
+                pt.excitement = Math.min(1, pt.excitement + prox * dt * 2.8);
+              }
+            }
 
-          const rx1 = wx * cosYaw - wz * sinYaw;
-          const rz1 = wx * sinYaw + wz * cosYaw;
-          const ry2 = wy * cosPitch - rz1 * sinPitch;
-          const rz2 = wy * sinPitch + rz1 * cosPitch;
+            // Soft spring pulls dispersed particles gracefully back into the flowing hive
+            const springK = 2.15;
+            const damping = 0.915;
+            pt.velX += -pt.offX * springK * dt;
+            pt.velY += -pt.offY * springK * dt;
+            pt.velX *= damping;
+            pt.velY *= damping;
 
-          const camZ = 660;
-          const depthZ = Math.max(170, camZ - rz2);
-          const persp = camZ / depthZ;
+            pt.offX = Math.max(-165, Math.min(165, pt.offX + pt.velX * dt));
+            pt.offY = Math.max(-165, Math.min(165, pt.offY + pt.velY * dt));
+            pt.excitement *= Math.pow(0.45, dt);
+          } else {
+            pt.offX *= 0.88;
+            pt.offY *= 0.88;
+            pt.excitement *= 0.88;
+          }
 
-          // Deep lateral & vertical depth parallax scaled by perspective plane!
-          floatX = cloudCx + rx1 * persp - mp.x * 112 * persp;
-          floatY = cloudCy + ry2 * persp - mp.y * 72 * persp;
-          floatDepthScale = Math.min(1.85, Math.max(0.42, persp));
-          floatDepthNorm = clamp01((persp - 0.5) / 1.05);
-          glyphAngle =
-            (pt.heroRotBase + Math.sin(elapsed * pt.heroRotFreq + pt.phaseY) * pt.heroRotAmp) * floatWeight;
+          // Fluid free-roaming flow + gentle orbital drift so particles travel smoothly instead of vibrating in place
+          const driftScale = 1 + pt.excitement * 0.35;
+          const relX = pt.homeX - targetWidth * 0.5;
+          const relY = pt.homeY - targetHeight * 0.46;
+          const orbAng = Math.sin(elapsed * 0.42 + pt.phase1 * 0.35) * 0.14 + elapsed * (0.065 + (pt.isScout ? 0.05 : 0.02));
+          const cosO = Math.cos(orbAng);
+          const sinO = Math.sin(orbAng);
+          const orbX = targetWidth * 0.5 + relX * cosO - relY * sinO;
+          const orbY = targetHeight * 0.46 + relX * sinO + relY * cosO;
 
-          const baseFloatVis = pt.isHeroFloat ? 0.50 + floatDepthNorm * 0.46 : 0.0;
-          floatAlphaMul = baseFloatVis * floatWeight + Math.min(1, formT * 1.4);
+          const curlX = Math.sin(relY * 0.0085 + elapsed * 0.95) * 26;
+          const curlY = Math.cos(relX * 0.0085 - elapsed * 0.85) * 22;
+
+          const bx =
+            (Math.sin(elapsed * pt.buzzFreqX + pt.phase1) * pt.buzzAmpX +
+              Math.cos(elapsed * pt.buzzFreqY * 0.65 + pt.phase2) * pt.buzzAmpX * 0.45 +
+              curlX) *
+            driftScale;
+          const by =
+            (Math.cos(elapsed * pt.buzzFreqY + pt.phase2) * pt.buzzAmpY +
+              Math.sin(elapsed * pt.buzzFreqX * 0.62 + pt.phase1) * pt.buzzAmpY * 0.45 +
+              curlY) *
+            driftScale;
+
+          sx = orbX + pt.offX + bx;
+          sy = orbY + pt.offY + by;
+          depthNorm = clamp01((pt.homeZ + 180) / 360);
+          glyphAngle = (pt.rotBase + elapsed * pt.rotSpeed) * swarmWeight;
+
+          const baseSwarmVis = pt.isSwarmMember
+            ? Math.min(0.98, (targetWidth < 640 ? 0.56 : 0.40) + depthNorm * 0.46)
+            : 0.0;
+          swarmAlphaMul = baseSwarmVis * swarmWeight + Math.min(1, formT * 1.45);
         }
 
-        const targetX = pt.origX + syncedPxOff;
-        const targetY = pt.origY + syncedPyOff;
+        // ZERO camera parallax on Thinker destination — rock-solid & flush bottom!
+        let px = sx * swarmWeight + pt.origX * formT;
+        let py = sy * swarmWeight + pt.origY * formT;
 
-        let px = floatX * floatWeight + targetX * formT;
-        let py = floatY * floatWeight + targetY * formT;
         let r = activeBaseCol.r;
         let g = activeBaseCol.g;
         let b = activeBaseCol.b;
         let glyphIdx = pt.baseGlyph;
 
-        if (floatWeight > 0.5) {
-          glyphIdx = pt.heroGlyph;
-          if (pt.anchorZ > 0.2) {
+        if (swarmWeight > 0.52) {
+          glyphIdx = pt.swarmGlyph;
+          // Brighter crisp glint when bees get agitated or sit closer in depth
+          if (pt.excitement > 0.25 || pt.homeZ > 45) {
             r = 255;
             g = 252;
-            b = 246;
+            b = 245;
           } else {
             r = 230;
             g = 212;
@@ -745,24 +836,24 @@ export default function HeroThinkerWebGL({
           }
         }
 
-        let size = pt.heroSize * floatDepthScale * floatWeight + thinkerQuadSize * formT;
-        let finalAlpha = (floatWeight > 0.002 ? pt.baseAlpha * floatAlphaMul : pt.baseAlpha) * webglEnvelope;
-        let volumeWeight = floatWeight;
+        let size =
+          pt.swarmSize * (0.72 + depthNorm * 0.60) * swarmWeight +
+          thinkerQuadSize * formT;
+        let finalAlpha = (swarmWeight > 0.002 ? pt.baseAlpha * swarmAlphaMul : pt.baseAlpha) * webglEnvelope;
 
-        // LIGHTBULB EXPLOSION & SHOCKWAVE UNRAVELING (0.64 -> 1.00)
+        // FULL-SCREEN 3D FLY-OUT EXIT (particles shoot right past screen edges over the 5 cards section!)
         if (exitGlobalT > 0.001) {
-          const exSpan = Math.max(0.26, 1 - pt.exitDelay);
+          const exSpan = Math.max(0.28, 1 - pt.exitDelay);
           const exLocal = clamp01((exitGlobalT - pt.exitDelay) / exSpan);
-          const exEase = exLocal * exLocal * (3 - 2 * exLocal);
+          const exEase = exLocal * exLocal * 1.15;
 
           px += pt.blastDirX * pt.blastSpeed * exEase;
           py += pt.blastDirY * pt.blastSpeed * exEase + pt.blastGrav * exLocal * exLocal;
-          size *= 1 + exEase * (pt.isBulb ? 1.8 : 1.15);
-          glyphAngle += exEase * pt.heroRotBase * (pt.isBulb ? 3.2 : 1.4);
-          volumeWeight = Math.max(volumeWeight, exEase * 0.85);
+          // Grow smoothly as particles rush past the camera in 3D space!
+          size *= 1 + exEase * pt.blastZoom * 2.2;
+          glyphAngle += exEase * pt.rotSpeed * 2.8;
 
-          // Exploding bulb glyphs blaze bright incandescent gold -> amber -> cooling ember!
-          if (pt.isBulb) {
+          if (pt.isBulb && bulbIsOn) {
             if (exLocal < 0.35) {
               const t = exLocal / 0.35;
               r = 255;
@@ -774,18 +865,15 @@ export default function HeroThinkerWebGL({
               g = Math.round(210 - t * 145);
               b = Math.round(55 - t * 40);
             }
-            finalAlpha = Math.min(1, finalAlpha * 1.45) * Math.max(0, 1 - exLocal * 1.08);
+            finalAlpha = Math.min(1, finalAlpha * 1.35) * Math.max(0, 1 - Math.pow(exLocal, 1.35));
           } else {
-            // Subtle warm golden light wash on nearby upper body particles right after blast
-            const glowWash = Math.max(0, (1 - pt.exitDelay * 2.2) * Math.sin(exLocal * Math.PI) * 0.45);
-            r = Math.min(255, Math.round(r + (255 - r) * glowWash));
-            g = Math.min(255, Math.round(g + (212 - g) * glowWash));
-            b = Math.round(b * (1 - glowWash * 0.4));
-            finalAlpha *= Math.max(0, 1 - exEase * 1.06);
+            finalAlpha *= Math.max(0, 1 - Math.pow(exLocal, 1.25));
           }
         }
 
         if (finalAlpha < 0.018) continue;
+        // Skip only particles well outside the viewport borders
+        if (px < -120 || px > targetWidth + 120 || py < -120 || py > targetHeight + 120) continue;
 
         const o = instCount * STRIDE_FLOATS;
         instData[o] = px;
@@ -797,60 +885,56 @@ export default function HeroThinkerWebGL({
         instData[o + 6] = b / 255;
         instData[o + 7] = Math.min(1, finalAlpha);
         instData[o + 8] = glyphIdx;
-        instData[o + 9] = volumeWeight;
-        instData[o + 10] = floatDepthNorm;
         instCount++;
       }
 
-      // Dedicated incandescent golden explosion shards bursting radially out of the Edison bulb!
+      // Dedicated bulb explosion shards rushing past screen edges
       if (exitGlobalT > 0.005) {
         for (let s = 0; s < explosionShards.length && instCount < MAX_INSTANCES; s++) {
           const sh = explosionShards[s];
-          const t = clamp01((exitGlobalT - sh.delay) / 0.72);
+          const t = clamp01((exitGlobalT - sh.delay) / 0.85);
           if (t <= 0.002 || t >= 0.995) continue;
 
-          // Explosive initial burst easing out + real parabolic gravity arc
-          const burst = 1 - Math.pow(1 - t, 2.3);
-          const sx = bulbCenter.x + syncedPxOff + sh.originOffX + sh.dirX * sh.speed * burst;
-          const sy =
-            bulbCenter.y + syncedPyOff + sh.originOffY + sh.dirY * sh.speed * burst + sh.gravity * t * t;
+          const burst = 1 - Math.pow(1 - t, 2.2);
+          const sxPos = bulbCenter.x + sh.originOffX + sh.dirX * sh.speed * burst;
+          const syPos = bulbCenter.y + sh.originOffY + sh.dirY * sh.speed * burst + sh.gravity * t * t;
+          if (sxPos < -120 || sxPos > targetWidth + 120 || syPos < -120 || syPos > targetHeight + 120) continue;
 
-          // Incandescent temperature color ramp: brilliant white-gold -> rich gold -> ember orange
-          let sr = 255;
-          let sg = 246;
-          let sb = 185;
-          if (t < 0.28) {
-            const k = t / 0.28;
-            sr = 255;
-            sg = Math.round(248 - k * 28);
-            sb = Math.round(195 - k * 125);
-          } else if (t < 0.65) {
-            const k = (t - 0.28) / 0.37;
-            sr = 255;
-            sg = Math.round(220 - k * 95);
-            sb = Math.round(70 - k * 50);
-          } else {
-            const k = (t - 0.65) / 0.35;
-            sr = Math.round(255 - k * 90);
-            sg = Math.round(125 - k * 80);
-            sb = Math.round(20 - k * 12);
+          let sr = activeBaseCol.r;
+          let sg = activeBaseCol.g;
+          let sb = activeBaseCol.b;
+          if (bulbIsOn) {
+            if (t < 0.28) {
+              const k = t / 0.28;
+              sr = 255;
+              sg = Math.round(248 - k * 28);
+              sb = Math.round(195 - k * 125);
+            } else if (t < 0.65) {
+              const k = (t - 0.28) / 0.37;
+              sr = 255;
+              sg = Math.round(220 - k * 95);
+              sb = Math.round(70 - k * 50);
+            } else {
+              const k = (t - 0.65) / 0.35;
+              sr = Math.round(255 - k * 90);
+              sg = Math.round(125 - k * 80);
+              sb = Math.round(20 - k * 12);
+            }
           }
 
-          const sAlpha = Math.sin(Math.min(1, t * 5) * Math.PI * 0.5) * Math.pow(1 - t, 1.35) * sh.hotness;
+          const sAlpha = Math.sin(Math.min(1, t * 5) * Math.PI * 0.5) * Math.pow(1 - t, 1.3) * sh.hotness;
           if (sAlpha < 0.02) continue;
 
           const o = instCount * STRIDE_FLOATS;
-          instData[o] = sx;
-          instData[o + 1] = sy;
-          instData[o + 2] = sh.size * (1.2 - t * 0.45);
+          instData[o] = sxPos;
+          instData[o + 1] = syPos;
+          instData[o + 2] = sh.size * (1 + t * 1.45);
           instData[o + 3] = t * sh.rotSpeed;
           instData[o + 4] = sr / 255;
           instData[o + 5] = sg / 255;
           instData[o + 6] = sb / 255;
           instData[o + 7] = Math.min(1, sAlpha);
           instData[o + 8] = sh.glyphIdx;
-          instData[o + 9] = 0.65 * (1 - t);
-          instData[o + 10] = 1.0;
           instCount++;
         }
       }
@@ -887,12 +971,14 @@ export default function HeroThinkerWebGL({
     };
 
     img.onload = () => {
-      const rect = container.getBoundingClientRect();
-      computePoints(Math.floor(rect.width), Math.floor(rect.height));
+      const w = Math.max(1, Math.round(canvas.clientWidth));
+      const h = Math.max(1, Math.round(canvas.clientHeight));
+      computePoints(w, h);
     };
     if (img.complete) {
-      const rect = container.getBoundingClientRect();
-      computePoints(Math.floor(rect.width), Math.floor(rect.height));
+      const w = Math.max(1, Math.round(canvas.clientWidth));
+      const h = Math.max(1, Math.round(canvas.clientHeight));
+      computePoints(w, h);
     }
 
     rafId = requestAnimationFrame(render);
@@ -900,7 +986,10 @@ export default function HeroThinkerWebGL({
     return () => {
       isDestroyed = true;
       cancelAnimationFrame(rafId);
-      observer.disconnect();
+      window.removeEventListener("pointermove", onPointerMove);
+      document.removeEventListener("pointerleave", onPointerLeave);
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("touchmove", onTouchMove);
       if (gl) {
         if (quadBuf) gl.deleteBuffer(quadBuf);
         if (instBuf) gl.deleteBuffer(instBuf);
@@ -909,16 +998,15 @@ export default function HeroThinkerWebGL({
         if (program) gl.deleteProgram(program);
       }
     };
-  }, [imageSrc, cellSize, isLoading, scrollProgressRef, mouseParallaxRef]);
+  }, [imageSrc, cellSize, isLoading, scrollProgressRef, bulbOnRef]);
 
   return (
-    <div
-      ref={containerRef}
-      className={`w-full h-full select-none pointer-events-none transition-opacity duration-700 ease-out ${
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className={`fixed top-0 left-0 right-0 z-[25] block h-[100svh] w-full pointer-events-none select-none transition-opacity duration-700 ease-out ${
         isLoading ? "opacity-0" : "opacity-100"
       } ${className}`}
-    >
-      <canvas ref={canvasRef} className="block w-full h-full" />
-    </div>
+    />
   );
 }

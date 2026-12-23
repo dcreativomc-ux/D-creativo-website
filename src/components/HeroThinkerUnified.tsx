@@ -51,6 +51,10 @@ interface UnifiedPoint {
   blastGrav: number;
   // Y-axis spin depth (scrollytelling Act 4) — pseudo-thickness, 0 for the bulb
   depthZ: number;
+  // Per-particle personality for the magnetic shift-left swarm
+  rndA: number;
+  rndB: number;
+  rndC: number;
 }
 
 interface ColorRGB {
@@ -188,6 +192,8 @@ export default function HeroThinkerUnified({
     let hasPendingColorWave = false;
     let bulbGlowProgress = bulbOnRef.current ? 1 : 0;
 
+    // Current horizontal offset of the Thinker + bulb (so clicks/hover follow what is actually visible)
+    let liveShift = 0;
     let lastW = 0;
     let lastH = 0;
     let isInViewport = true;
@@ -347,6 +353,7 @@ export default function HeroThinkerUnified({
 
       const rand = mulberry32(2026);
       const randZ = mulberry32(7701); // separate PRNG: does not disturb the original particle layout
+      const rndM = mulberry32(9137); // swarm personality
       const minDim = Math.min(w, h);
 
       points = raw.map((rp, idx) => {
@@ -421,6 +428,9 @@ export default function HeroThinkerUnified({
           isWordmarkSource,
           convergeDelay,
           floatColor,
+          rndA: rndM(),
+          rndB: rndM(),
+          rndC: rndM(),
           normDistB,
           exitDelay,
           blastDirX: Math.cos(blastAngle),
@@ -457,10 +467,10 @@ export default function HeroThinkerUnified({
 
       const clickedBulb =
         bulbBounds.radius > 0 &&
-        (Math.hypot(clickX - bulbBounds.centerX, clickY - bulbBounds.centerY) <=
+        (Math.hypot(clickX - (bulbBounds.centerX + liveShift), clickY - bulbBounds.centerY) <=
           bulbBounds.radius * 1.25 ||
-          (clickX >= bulbBounds.minX - 18 &&
-            clickX <= bulbBounds.maxX + 18 &&
+          (clickX >= bulbBounds.minX + liveShift - 18 &&
+            clickX <= bulbBounds.maxX + liveShift + 18 &&
             clickY >= bulbBounds.minY - 24 &&
             clickY <= bulbBounds.maxY + 18));
 
@@ -474,7 +484,7 @@ export default function HeroThinkerUnified({
           const angle = Math.atan2(src.origY - bulbBounds.centerY, src.origX - bulbBounds.centerX);
           const speed = 1.5 + Math.random() * 2.3;
           activeSparks.push({
-            x: src.origX,
+            x: src.origX + liveShift,
             y: src.origY,
             vx: Math.cos(angle) * speed + (Math.random() - 0.5) * 2.0,
             vy: Math.sin(angle) * speed * 0.45 - Math.random() * 1.5,
@@ -558,7 +568,7 @@ export default function HeroThinkerUnified({
       const assembleT = smoothstep(0.44, 0.555, sp); // body (fast)
       const exitGlobalT = smoothstep(0.9, 0.995, sp);
       const rotT = smoothstep(0.54, 0.72, sp);
-      // gentle sway (never a full spin) so the Thinker stays readable
+      // Thinker stays steady once formed; only the lightbulb gently spins as it lands
       const bulbAngLand = (1 - smoothstep(0.47, 0.56, sp)) * Math.PI * 2;
       const narrow = w < 700;
       // Giant bulb (Foco) -> falls onto the head with a "pum" at ~0.56
@@ -566,44 +576,66 @@ export default function HeroThinkerUnified({
       const landE = landRaw * landRaw * landRaw;
       const bulbH = Math.max(1, bulbBounds.maxY - bulbBounds.minY);
       const bulbW = Math.max(1, bulbBounds.maxX - bulbBounds.minX);
-      const bigS = Math.max(1.3, Math.min(2.7, (h * (narrow ? 0.34 : 0.5)) / bulbH, (w * (narrow ? 0.62 : 0.3)) / bulbW));
-      const bulbScale = bigS + (1 - bigS) * landE;
-      const bigCx = narrow ? w * 0.5 : w * 0.7;
-      const bigCy = narrow ? h * 0.32 : h * 0.48;
+      const bigS = Math.max(1.3, Math.min(2.7, (h * (narrow ? 0.42 : 0.5)) / bulbH, (w * (narrow ? 0.72 : 0.3)) / bulbW));
+      // Scroll-linked life while the giant bulb waits: it breathes, drifts and tilts as you scroll
+      const breathe = 1 + (0.05 * Math.sin(sp * 70) + 0.025 * Math.sin(elapsed * 1.6)) * (1 - landE);
+      const bulbScale = bigS * breathe + (1 - bigS * breathe) * landE;
+      const bigCx =
+        (narrow ? w * 0.5 : w * 0.7) + (Math.sin(sp * 38) * w * 0.018 + (sp - 0.36) * w * 0.05) * (1 - landE);
+      const bigCy = (narrow ? h * 0.32 : h * 0.48) + Math.cos(sp * 52) * h * 0.018 * (1 - landE);
       const bulbCx2 = bigCx + (bulbBounds.centerX - bigCx) * landE;
       const bulbCy2 = bigCy + (bulbBounds.centerY - bigCy) * landE;
       const impact = Math.exp(-Math.pow((sp - 0.565) / 0.012, 2));
       bulbQueue.length = 0;
-      const spinAngle = Math.sin(rotT * Math.PI * 2) * 0.7;
-      // bulb sways in perfect sync with the Thinker once it has landed
-      const bulbAng = bulbAngLand + spinAngle;
+      // Gentle turn on the bulb only; the Thinker body remains still
+      const bulbAng =
+        bulbAngLand + Math.sin(rotT * Math.PI * 2) * 0.35 + Math.sin(sp * 46) * 0.22 * (1 - landE);
       const bCos = Math.cos(bulbAng);
       const bSin = Math.sin(bulbAng);
-      const spinCos = Math.cos(spinAngle);
-      const spinSin = Math.sin(spinAngle);
-      const spinning = rotT > 0.002 && rotT < 0.998;
+      const spinning = false;
+      const spinCos = 1;
+      const spinSin = 0;
       const floatDim =
         1 - 0.35 * smoothstep(0.1, 0.2, sp) - 0.3 * smoothstep(0.27, 0.4, sp);
-      const pk = (sp - 0.56) / 0.075;
-      const pcyc = pk >= 0 ? pk % 1.5 : 2;
-      const pulseIn = pcyc <= 1 ? (pk < 1.5 ? 1 : 0.4) * (1 - smoothstep(0.7, 0.73, sp)) : 0;
-      const pulsePhase = Math.min(1, pcyc);
-      const pulseFrontY = bulbBounds.maxY + pulsePhase * pulsePhase * spin.drawH * 0.9;
-      const pulseWidth = Math.max(30, activeCellSize * 16);
+      // ONE irregular shockwave (same feel as the click ripple) when the bulb lands on the head
+      const ringT = clamp01((sp - 0.556) / 0.045);
+      const ringOn = ringT > 0 && ringT < 1;
+      const ringR = ringT * spin.drawH * 1.35;
+      const ringW = Math.max(40, activeCellSize * 11);
+      const ringFade = 1 - smoothstep(0.55, 1, ringT);
+      // Gentle scroll-linked body sway while the Thinker holds still
+      const hold = smoothstep(0.58, 0.62, sp) * (1 - smoothstep(0.7, 0.73, sp));
       frontQueue.length = 0;
-      // Shift-left disassemble/reassemble (0.73 - 0.81) + bulb flicker (0.80 - 0.90)
-      const moveBase = smoothstep(0.73, 0.81, sp);
+      // Magnetic swarm shift-left (0.72 - 0.83) + bulb flicker (0.80 - 0.90)
+      const moveBase = smoothstep(0.72, 0.83, sp);
       const shiftX = narrow ? 0 : -w * 0.26;
+      liveShift = shiftX * moveBase;
       const flick = smoothstep(0.8, 0.9, sp);
-      const flickOn =
-        Math.sin(elapsed * 41) + Math.sin(elapsed * 23.7 + 1.3) > -0.15 + flick * 0.5 ? 1 : 0;
-      const flickMul = 1 - flick * (1 - flickOn) * 0.92;
+      const flickWave =
+        0.5 + 0.5 * (0.6 * Math.sin(elapsed * 9) + 0.4 * Math.sin(elapsed * 15.7 + 1.1));
+      const flickDip = Math.pow(Math.max(0, Math.sin(elapsed * 3.1)), 6);
+      const flickOn = flickWave > 0.4 ? 1 : 0;
+      const flickMul = 1 - flick * ((1 - flickWave) * 0.6 + flickDip * 0.28);
       if (blastOriginRef) {
-        blastOriginRef.current.x = bulbBounds.centerX + shiftX;
-        blastOriginRef.current.y = bulbBounds.centerY;
+        blastOriginRef.current.x = narrow ? w * 0.5 : bulbBounds.centerX + shiftX;
+        blastOriginRef.current.y = narrow ? Math.max(120, h - bulbBounds.centerY) : bulbBounds.centerY;
       }
 
       ctx.clearRect(0, 0, w, h);
+
+      // Warm halo behind the giant bulb so "Todo empieza con una idea" really reads
+      const haloK = bulbAssembleT * (1 - landE) * (0.55 + 0.45 * bulbGlowProgress);
+      if (haloK > 0.02 && sp < 0.6) {
+        const gr = bulbH * bulbScale * 0.95;
+        const pulseG = 0.82 + 0.18 * Math.sin(elapsed * 2.6);
+        const grad = ctx.createRadialGradient(bulbCx2, bulbCy2, gr * 0.05, bulbCx2, bulbCy2, gr);
+        grad.addColorStop(0, `rgba(255,224,110,${(0.32 * haloK * pulseG).toFixed(3)})`);
+        grad.addColorStop(0.5, `rgba(255,196,80,${(0.1 * haloK * pulseG).toFixed(3)})`);
+        grad.addColorStop(1, "rgba(255,196,80,0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(bulbCx2 - gr, bulbCy2 - gr, gr * 2, gr * 2);
+      }
+
       ctx.font = `500 ${activeCellSize}px var(--font-dm-mono), monospace`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -797,7 +829,7 @@ export default function HeroThinkerUnified({
 
           for (let wi = 0; wi < activeWaves.length; wi++) {
             const wave = activeWaves[wi];
-            const wdx = pt.origX - wave.x;
+            const wdx = pt.origX + liveShift - wave.x;
             const wdy = pt.origY - wave.y;
             const dist = Math.sqrt(wdx * wdx + wdy * wdy);
             const delta = dist - wave.radius;
@@ -820,7 +852,7 @@ export default function HeroThinkerUnified({
           }
 
           if (pointerActive) {
-            const dx = pointerX - pt.origX;
+            const dx = pointerX - (pt.origX + liveShift);
             const dy = pointerY - pt.origY;
             const dist = Math.sqrt(dx * dx + dy * dy);
             if (dist < mouseRadius) {
@@ -835,15 +867,23 @@ export default function HeroThinkerUnified({
             }
           }
 
-          // Subtle descending light pulse emitted by the bulb over the head
-          if (pulseIn > 0.01 && !pt.isBulb) {
-            const dPulse = (pt.origY - pulseFrontY) / pulseWidth;
-            const crest = Math.exp(-dPulse * dPulse) * pulseIn;
+          // Single irregular ripple from the landed bulb across the Thinker
+          if (ringOn && !pt.isBulb) {
+            const rdx = pt.origX - bulbBounds.centerX;
+            const rdy = pt.origY - bulbBounds.centerY;
+            const rd = Math.sqrt(rdx * rdx + rdy * rdy) || 1;
+            const rang = Math.atan2(rdy, rdx);
+            const wob =
+              Math.sin(rang * 3 + 1.7) * 0.1 + Math.sin(rang * 7 + 0.4) * 0.06 + Math.sin(rang * 13) * 0.03;
+            const dR = (rd - ringR * (1 + wob)) / ringW;
+            const crest = Math.exp(-dR * dR) * ringFade;
             if (crest > 0.02) {
-              alpha = Math.min(1, alpha + crest * 0.32);
-              r = Math.min(255, Math.round(r + (255 - r) * crest * 0.55));
-              g = Math.min(255, Math.round(g + (240 - g) * crest * 0.5));
-              b = Math.min(255, Math.round(b + (200 - b) * crest * 0.35));
+              x += (rdx / rd) * crest * 11;
+              y += (rdy / rd) * crest * 11;
+              alpha = Math.min(1, alpha + crest * 0.5);
+              r = Math.min(255, Math.round(r + (255 - r) * crest * 0.65));
+              g = Math.min(255, Math.round(g + (240 - g) * crest * 0.58));
+              b = Math.min(255, Math.round(b + (200 - b) * crest * 0.4));
             }
           }
 
@@ -871,20 +911,51 @@ export default function HeroThinkerUnified({
           }
         }
 
+        // Calm scroll-linked sway of the formed Thinker (so it never feels frozen while reading)
+        if (hold > 0.001 && formT > 0.5 && !pt.isBulb) {
+          x += Math.sin(sp * 60 + pt.row * 0.09) * 1.7 * hold;
+          y += Math.cos(sp * 48 + pt.col * 0.07) * 1.1 * hold;
+        }
+
         if (moveBase > 0.001) {
-          const dl = pt.exitDelay * 0.5;
-          const mt = clamp01((moveBase - dl) / (1 - dl));
-          const me = mt * mt * (3 - 2 * mt);
-          // Smooth coherent glide with a soft arc (no scatter, no fade)
-          const arc = Math.sin(Math.PI * me);
-          x += shiftX * me;
-          y -= arc * (6 + pt.depthZ * 0.0 + pt.exitDelay * 40);
+          // Magnetic swarm: every particle has its own personality. A few "leaders" fly ahead and
+          // arrive first; the rest are yanked after them irregularly, like loose pieces on a magnet.
+          const isLeader = pt.rndA < 0.16;
+          const dl = isLeader ? pt.rndB * 0.14 : 0.16 + pt.rndB * 0.5;
+          const dur = isLeader ? 0.38 : 0.34;
+          const mt = clamp01((moveBase - dl) / dur);
+          const me = isLeader
+            ? 1 - Math.pow(1 - mt, 3)
+            : mt * mt * mt * (mt * (mt * 6 - 15) + 10);
+          const inFlight = Math.sin(Math.PI * mt);
+          const ca = (pt.rndC - 0.5) * 2;
+          const arcY = ca * (40 + pt.rndA * 90) * inFlight;
+          const wobX = Math.sin(elapsed * 7 + pt.phaseX * 3) * 9 * inFlight;
+          const wobY = Math.cos(elapsed * 6 + pt.phaseY * 3) * 7 * inFlight;
+          if (narrow) {
+            // Mobile: magnetic swarm flies UP and flips upside-down so the bulb hangs above the bottom slogan
+            const flipTargetY = h - formY;
+            const flipTargetX = w - formX;
+            x += (flipTargetX - formX) * me + ca * (28 + pt.rndA * 48) * inFlight + wobX;
+            y += (flipTargetY - formY) * me + wobY;
+          } else {
+            const overshoot = isLeader ? -inFlight * w * 0.03 : 0;
+            x += shiftX * me + wobX + overshoot;
+            y += arcY + wobY;
+          }
+          if (inFlight > 0.12) {
+            alpha = Math.min(1, alpha + inFlight * 0.35);
+            displayChar = MATRIX_GLYPHS[(pt.col + pt.row + Math.floor(elapsed * 16)) % MATRIX_GLYPHS.length];
+            r = Math.min(255, Math.round(r + (255 - r) * inFlight * 0.42));
+            g = Math.min(255, Math.round(g + (244 - g) * inFlight * 0.38));
+            b = Math.min(255, Math.round(b + (220 - b) * inFlight * 0.3));
+          }
         }
         if (pt.isBulb && flick > 0.01) {
           alpha *= flickMul;
           if (flickOn) {
             r = 255;
-            g = Math.min(255, g + 40);
+            g = Math.min(255, g + 22);
           }
         }
 
@@ -914,6 +985,9 @@ export default function HeroThinkerUnified({
         if (depthShade !== 0 && formT > 0.5) {
           alpha *= 1 + depthShade * 0.28; // far side dims, near side brightens
         }
+        if (pt.isBulb && bulbScale > 1.25 && formT > 0.3) {
+          alpha = Math.min(1, alpha * 1.3 + 0.14);
+        }
         if (pt.isBulb && impact > 0.02) {
           alpha = Math.min(1, alpha + impact * 0.5);
           r = 255;
@@ -923,7 +997,15 @@ export default function HeroThinkerUnified({
         if (alpha <= 0.015) continue;
         const style = `rgba(${r}, ${g}, ${b}, ${Math.min(1, alpha).toFixed(3)})`;
         if (pt.isBulb && formT > 0.02 && bulbScale > 1.02) {
-          bulbQueue.push({ x, y, style, ch: displayChar });
+          const bigCh =
+            bulbScale > 1.25 && formT > 0.5
+              ? pt.brightness > 0.55
+                ? "✦"
+                : pt.brightness > 0.32
+                ? "✱"
+                : "+"
+              : displayChar;
+          bulbQueue.push({ x, y, style, ch: bigCh });
           continue;
         }
         if (isFront) {
@@ -935,7 +1017,8 @@ export default function HeroThinkerUnified({
         ctx.fillText(displayChar, x, y);
       }
       if (bulbQueue.length > 0) {
-        ctx.font = `500 ${(activeCellSize * bulbScale).toFixed(1)}px var(--font-dm-mono), monospace`;
+        const bigMix = clamp01((bulbScale - 1) / 1.0);
+        ctx.font = `500 ${(activeCellSize * bulbScale * (1 + 0.3 * bigMix)).toFixed(1)}px var(--font-dm-mono), monospace`;
         for (let q = 0; q < bulbQueue.length; q++) {
           const f = bulbQueue[q];
           ctx.fillStyle = f.style;
@@ -962,7 +1045,7 @@ export default function HeroThinkerUnified({
             spk.heat -= 0.022;
 
             if (bodyGrid && gridMeta.cols > 0) {
-              const col = Math.floor((spk.x - gridMeta.destX) / gridMeta.cell);
+              const col = Math.floor((spk.x - liveShift - gridMeta.destX) / gridMeta.cell);
               const row = Math.floor((spk.y - gridMeta.destY) / gridMeta.cell);
               if (col >= 1 && col < gridMeta.cols - 1 && row >= 0 && row < gridMeta.rows) {
                 if (bodyGrid[row * gridMeta.cols + col] === 1 && spk.vy > 0) {

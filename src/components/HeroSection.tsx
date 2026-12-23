@@ -30,7 +30,10 @@ function applyReveal(
   outA: number,
   outB: number,
   dy = 44,
-  blurPx = 14
+  blurPx = 14,
+  extraX = 0,
+  extraRot = 0,
+  extraScale = 1
 ) {
   if (!el) return;
   const tin = smoothstep(inA, inB, s);
@@ -44,7 +47,7 @@ function applyReveal(
   const blur = (1 - tin) * blurPx + tout * (blurPx * 0.7);
   el.style.visibility = "visible";
   el.style.opacity = o.toFixed(3);
-  el.style.transform = `translate3d(0, ${((1 - tin) * dy - tout * dy * 0.6).toFixed(1)}px, 0)`;
+  el.style.transform = `translate3d(${extraX.toFixed(1)}px, ${((1 - tin) * dy - tout * dy * 0.6).toFixed(1)}px, 0) rotate(${extraRot.toFixed(2)}deg) scale(${extraScale.toFixed(4)})`;
   el.style.filter = blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : "none";
 }
 
@@ -103,6 +106,7 @@ export default function HeroSection() {
       smoothScroll += (rawScroll - smoothScroll) * 0.14;
       if (Math.abs(rawScroll - smoothScroll) < 0.0004) smoothScroll = rawScroll;
       const s = smoothScroll;
+      const vwAll = window.innerWidth;
       scrollProgressRef.current = s;
 
       // Fixed stage: clean fade-out into the next section (Cierre 0.94 - 1.00)
@@ -139,18 +143,30 @@ export default function HeroSection() {
       }
 
       // 2. Presentación 0.14 - 0.30
-      applyReveal(introRefs.current[0], s, 0.09, 0.15, 0.25, 0.29, 54, 16);
-      applyReveal(introRefs.current[1], s, 0.11, 0.17, 0.25, 0.29, 40, 12);
-      applyReveal(introRefs.current[2], s, 0.13, 0.19, 0.25, 0.29, 30, 10);
+      applyReveal(introRefs.current[0], s, 0.09, 0.15, 0.25, 0.29, 54, 16, (s - 0.17) * vwAll * -0.05, 0, 1 + (s - 0.17) * 0.3);
+      applyReveal(introRefs.current[1], s, 0.11, 0.17, 0.25, 0.29, 40, 12, (s - 0.17) * vwAll * 0.035, 0, 1);
+      applyReveal(introRefs.current[2], s, 0.13, 0.19, 0.25, 0.29, 30, 10, (s - 0.17) * vwAll * -0.02, 0, 1);
 
-      // 3. El Foco 0.30 - 0.50: "Todo empieza con una idea"
+      // 3. El Foco 0.30 - 0.50: "Todo empieza con una idea" (words keep drifting with the scroll)
       for (let i = 0; i < 5; i++) {
-        applyReveal(ideaRefs.current[i], s, 0.25 + i * 0.01, 0.31 + i * 0.01, 0.45, 0.49, 40, 14);
+        applyReveal(
+          ideaRefs.current[i],
+          s,
+          0.25 + i * 0.01,
+          0.31 + i * 0.01,
+          0.45,
+          0.49,
+          40,
+          14,
+          (s - 0.37) * vwAll * 0.07 * (i % 2 === 0 ? 1 : -1) * (0.6 + i * 0.22),
+          Math.sin(s * 34 + i * 1.3) * 1.6,
+          1 + Math.sin(s * 26 + i) * 0.025
+        );
       }
 
       // 4. Giro de El Pensador 0.50 - 0.78: callouts laterales
-      applyReveal(leftCalloutRef.current, s, 0.5, 0.57, 0.69, 0.73, 36, 12);
-      applyReveal(rightCalloutRef.current, s, 0.52, 0.59, 0.69, 0.73, 36, 12);
+      applyReveal(leftCalloutRef.current, s, 0.5, 0.57, 0.69, 0.73, 36, 12, (s - 0.6) * vwAll * -0.06, 0, 1);
+      applyReveal(rightCalloutRef.current, s, 0.52, 0.59, 0.69, 0.73, 36, 12, (s - 0.6) * vwAll * 0.06, 0, 1);
       if (beamRef.current) {
         const beamIn = smoothstep(0.5, 0.6, s) * (1 - smoothstep(0.72, 0.8, s));
         beamRef.current.style.opacity = (beamIn * 0.55).toFixed(3);
@@ -421,13 +437,13 @@ export default function HeroSection() {
         </div>
 
         {/* 3. El Foco */}
-        <div className="absolute inset-0 z-[20] flex items-end md:items-center justify-start px-[6vw] pb-[10vh] md:pb-0">
+        <div className="absolute inset-0 z-[20] flex items-end md:items-center justify-start px-[6vw] pb-[12vh] md:pb-0">
           <div
             className="flex flex-wrap font-sans font-bold text-[#f5f4f2]"
             style={{
               maxWidth: "min(88vw, 40rem)",
               columnGap: "0.28em",
-              fontSize: "clamp(2.2rem, 5.8vw, 6.2rem)",
+              fontSize: "clamp(2.45rem, 5.8vw, 6.2rem)",
               lineHeight: 1.02,
               letterSpacing: "-0.04em",
             }}
@@ -451,23 +467,23 @@ export default function HeroSection() {
         {/* 4. Callouts laterales mientras gira El Pensador */}
         <div
           ref={leftCalloutRef}
-          className="absolute z-[20] left-[5vw] top-[13%] md:top-1/2 md:-mt-[3.2vw] md:left-[3.5vw] w-[40vw] md:w-[21vw] text-left font-sans font-bold text-[#f5f4f2] opacity-0 will-change-transform"
-          style={{ fontSize: "clamp(1.5rem, 3.1vw, 3.6rem)", lineHeight: 1.04, letterSpacing: "-0.035em" }}
+          className="absolute z-[20] left-[5vw] top-[14%] md:top-1/2 md:-mt-[3.2vw] md:left-[3.5vw] w-[46vw] md:w-[21vw] text-left font-sans font-bold text-[#f5f4f2] opacity-0 will-change-transform"
+          style={{ fontSize: "clamp(1.6rem, 3.1vw, 3.6rem)", lineHeight: 1.04, letterSpacing: "-0.035em" }}
         >
           {leftCallout}
         </div>
         <div
           ref={rightCalloutRef}
-          className="absolute z-[20] right-[5vw] bottom-[9%] md:bottom-auto md:top-1/2 md:-mt-[3.2vw] md:right-[3.5vw] w-[44vw] md:w-[24vw] text-right font-sans font-bold text-[#e6d4be] opacity-0 will-change-transform"
-          style={{ fontSize: "clamp(1.5rem, 3.1vw, 3.6rem)", lineHeight: 1.04, letterSpacing: "-0.035em" }}
+          className="absolute z-[20] right-[5vw] top-[25%] md:top-1/2 md:-mt-[3.2vw] md:right-[3.5vw] w-[48vw] md:w-[24vw] text-right font-sans font-bold text-[#e6d4be] opacity-0 will-change-transform"
+          style={{ fontSize: "clamp(1.6rem, 3.1vw, 3.6rem)", lineHeight: 1.04, letterSpacing: "-0.035em" }}
         >
           {rightCallout}
         </div>
 
-        {/* 5. Clímax: the slogan emerges from the Thinker's vacated space, then the wave blasts it */}
+        {/* 5. Clímax: on mobile sits at the bottom under the upside-down bulb; on desktop sits right of Thinker */}
         <div
           aria-label={sloganLines.join(" ")}
-          className="absolute z-[22] inset-x-0 top-[6%] md:top-1/2 md:-translate-y-1/2 md:left-[48vw] md:right-[2vw] md:inset-x-auto px-[4vw] md:px-0 text-center md:text-left pointer-events-none"
+          className="absolute z-[22] inset-x-0 bottom-[10vh] md:bottom-auto md:top-1/2 md:-translate-y-1/2 md:left-[48vw] md:right-[2vw] md:inset-x-auto px-[4vw] md:px-0 text-center md:text-left pointer-events-none"
         >
           {(() => {
             let idx = 0;
@@ -479,8 +495,13 @@ export default function HeroSection() {
                   li === 0 ? "text-[#f5f4f2]" : "text-[#e6d4be]"
                 }`}
                 style={{
-                  fontSize:
-                    li === 0 ? "clamp(2.2rem, min(11.5vw, 7.4vw + 1vh), 9rem)" : "clamp(3rem, min(17vw, 11vw + 1vh), 14rem)",
+                  fontSize: es0
+                    ? li === 0
+                      ? "clamp(2.2rem, min(11.5vw, 7.4vw + 1vh), 9rem)"
+                      : "clamp(3rem, min(17vw, 11vw + 1vh), 14rem)"
+                    : li === 0
+                      ? "clamp(1.7rem, min(7.6vw, 4.7vw + 0.7vh), 6.2rem)"
+                      : "clamp(2.6rem, min(13vw, 8.6vw + 0.9vh), 11rem)",
                   lineHeight: 0.9,
                   letterSpacing: "-0.045em",
                 }}

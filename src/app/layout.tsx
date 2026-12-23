@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, DM_Serif_Display, Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { PreloaderProvider } from "@/context/PreloaderContext";
 import { ColorPaletteProvider } from "@/context/ColorPaletteContext";
@@ -9,27 +9,78 @@ import PageTransitionOverlay from "@/components/PageTransitionOverlay";
 import Header from "@/components/Header";
 import ScrollResetOnReload from "@/components/ScrollResetOnReload";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-const dmSerifDisplay = DM_Serif_Display({
-  variable: "--font-dm-serif-display",
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-});
-
-const dmSans = DM_Sans({
+const dmSans = localFont({
   variable: "--font-dm-sans",
-  subsets: ["latin"],
-  weight: "400",
+  display: "swap",
+  src: [
+    {
+      path: "./fonts/dm-sans/DMSans-Regular.ttf",
+      weight: "400",
+      style: "normal",
+    },
+    {
+      path: "./fonts/dm-sans/DMSans-Italic.ttf",
+      weight: "400",
+      style: "italic",
+    },
+    {
+      path: "./fonts/dm-sans/DMSans-Medium.ttf",
+      weight: "500",
+      style: "normal",
+    },
+    {
+      path: "./fonts/dm-sans/DMSans-MediumItalic.ttf",
+      weight: "500",
+      style: "italic",
+    },
+    {
+      path: "./fonts/dm-sans/DMSans-Bold.ttf",
+      weight: "700",
+      style: "normal",
+    },
+    {
+      path: "./fonts/dm-sans/DMSans-BoldItalic.ttf",
+      weight: "700",
+      style: "italic",
+    },
+  ],
+});
+
+const dmMono = localFont({
+  variable: "--font-dm-mono",
+  display: "swap",
+  src: [
+    {
+      path: "./fonts/dm-mono/DMMono-Light.ttf",
+      weight: "300",
+      style: "normal",
+    },
+    {
+      path: "./fonts/dm-mono/DMMono-LightItalic.ttf",
+      weight: "300",
+      style: "italic",
+    },
+    {
+      path: "./fonts/dm-mono/DMMono-Regular.ttf",
+      weight: "400",
+      style: "normal",
+    },
+    {
+      path: "./fonts/dm-mono/DMMono-Italic.ttf",
+      weight: "400",
+      style: "italic",
+    },
+    {
+      path: "./fonts/dm-mono/DMMono-Medium.ttf",
+      weight: "500",
+      style: "normal",
+    },
+    {
+      path: "./fonts/dm-mono/DMMono-MediumItalic.ttf",
+      weight: "500",
+      style: "italic",
+    },
+  ],
 });
 
 export const viewport: Viewport = {
@@ -61,7 +112,7 @@ export default function RootLayout({
     <html
       lang="es"
       data-scroll-behavior="smooth"
-      className={`${geistSans.variable} ${geistMono.variable} ${dmSerifDisplay.variable} ${dmSans.variable} h-full antialiased dark`}
+      className={`${dmSans.variable} ${dmMono.variable} h-full antialiased dark`}
     >
       <body className="min-h-full flex flex-col bg-[#141314] text-[#ffffff] relative selection:bg-[#e6d4be] selection:text-black">
         <LanguageProvider>

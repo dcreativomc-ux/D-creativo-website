@@ -135,7 +135,7 @@ export default function ServiceDetailClient({
                 {lang === "es" ? "ALCANCE" : "SCOPE"}
               </p>
               <h2
-                className="font-[family-name:var(--font-dm-serif-display)] text-4xl sm:text-5xl lg:text-[54px] font-normal tracking-[-0.02em] leading-[1.02] text-[#141314] uppercase mb-8 transition-all duration-700 ease-out"
+                className="font-sans text-4xl sm:text-5xl lg:text-[54px] font-bold tracking-[-0.035em] leading-[1.0] text-[#141314] uppercase mb-8 transition-all duration-700 ease-out"
                 style={{
                   opacity: scopeVisible ? 1 : 0,
                   transform: scopeVisible ? "translate3d(0,0,0)" : "translate3d(0,18px,0)",
@@ -268,7 +268,7 @@ export default function ServiceDetailClient({
                 <p className="font-mono text-[11px] tracking-[0.22em] text-[#666566] uppercase mb-2.5">
                   {lang === "es" ? "ECOSISTEMA D-CREATIVO" : "D-CREATIVO ECOSYSTEM"}
                 </p>
-                <h2 className="font-[family-name:var(--font-dm-serif-display)] text-3xl sm:text-5xl font-normal tracking-[-0.02em] text-[#141314] uppercase">
+                <h2 className="font-sans text-3xl sm:text-5xl font-bold tracking-[-0.035em] leading-[1.0] text-[#141314] uppercase">
                   {lang === "es" ? "Explora más servicios" : "Explore more services"}
                 </h2>
               </div>
@@ -322,7 +322,7 @@ export default function ServiceDetailClient({
                       </span>
                       <div className="min-w-0">
                         <span
-                          className={`block font-sans text-xl sm:text-3xl lg:text-[36px] font-light tracking-[-0.025em] text-[#141314] uppercase transition-transform duration-300 ease-out ${
+                          className={`block font-sans text-xl sm:text-3xl lg:text-[36px] font-medium tracking-[-0.025em] text-[#141314] uppercase transition-transform duration-300 ease-out ${
                             isHov ? "translate-x-2.5" : "translate-x-0"
                           }`}
                         >

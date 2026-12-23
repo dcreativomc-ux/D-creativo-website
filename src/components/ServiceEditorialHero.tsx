@@ -185,7 +185,7 @@ export default function ServiceEditorialHero({
         <div className="mx-auto max-w-6xl grid grid-cols-1 lg:grid-cols-[0.85fr_1.15fr] gap-12 lg:gap-16 items-start">
           {/* Left: Service Name, CTA & Meta Table */}
           <div>
-            <h2 className="font-[family-name:var(--font-dm-serif-display)] text-4xl sm:text-5xl font-normal tracking-[-0.025em] leading-[1.05] text-[#141314] uppercase">
+            <h2 className="font-sans text-4xl sm:text-5xl font-bold tracking-[-0.035em] leading-[1.02] text-[#141314] uppercase">
               {service.title}
             </h2>
 

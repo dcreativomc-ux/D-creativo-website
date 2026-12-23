@@ -1,5 +1,5 @@
 import HeroSection from "@/components/HeroSection";
-import ColumnsShowcaseSection from "@/components/ColumnsShowcaseSection";
+import HomeServicesSection from "@/components/HomeServicesSection";
 import PortfolioDeckSection from "@/components/PortfolioDeckSection";
 import LightFlowCanvas from "@/components/LightFlowCanvas";
 import FooterSection from "@/components/FooterSection";
@@ -10,7 +10,7 @@ export default function Home() {
     <div className="w-full relative bg-[#141314]">
       <HeroSection />
       <LightFlowCanvas>
-        <ColumnsShowcaseSection />
+        <HomeServicesSection />
         <PortfolioDeckSection />
       </LightFlowCanvas>
       <FooterCurtainReveal>

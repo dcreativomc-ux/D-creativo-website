@@ -96,10 +96,14 @@ function drawServicePage(
   ctx.fillStyle = scrim;
   ctx.fillRect(0, 0, w, h);
 
+  const rootStyle = typeof document !== "undefined" ? getComputedStyle(document.documentElement) : null;
+  const sansFamily = rootStyle?.getPropertyValue("--font-dm-sans").trim() || "sans-serif";
+  const monoFamily = rootStyle?.getPropertyValue("--font-dm-mono").trim() || "monospace";
+
   // Top-left 90° obsidian index tag
   ctx.fillStyle = "rgba(20,19,20,0.82)";
   ctx.fillRect(16, 16, 40, 26);
-  ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.font = `500 11px ${monoFamily}, monospace`;
   ctx.fillStyle = "#e6d4be";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -112,7 +116,7 @@ function drawServicePage(
   ctx.textBaseline = "alphabetic";
 
   // Wrap title up to 2 lines cleanly
-  ctx.font = "700 22px system-ui, -apple-system, sans-serif";
+  ctx.font = `700 22px ${sansFamily}, sans-serif`;
   const words = page.title.toUpperCase().split(" ");
   const lines: string[] = [];
   let current = "";
@@ -136,11 +140,11 @@ function drawServicePage(
     ctx.fillText(ln, padX, titleBaseY + idx * 25);
   });
 
-  ctx.font = "500 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.font = `400 10.5px ${monoFamily}, monospace`;
   ctx.fillStyle = "rgba(255,255,255,0.84)";
   ctx.fillText(page.subtitle.toUpperCase(), padX, subY);
 
-  ctx.font = "600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.font = `500 10.5px ${monoFamily}, monospace`;
   ctx.fillStyle = "#e6d4be";
   const ctaUpper = ctaLabel.toUpperCase();
   ctx.fillText(ctaUpper, padX, ctaY);

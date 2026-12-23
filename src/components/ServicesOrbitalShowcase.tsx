@@ -122,12 +122,17 @@ export default function ServicesOrbitalShowcase({
     if (!el) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry?.isIntersecting && !inViewRef.current) {
+        if (!entry) return;
+        // Bidirectional: replay the entrance every time the section comes back into view (scroll up OR down)
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.16 && !inViewRef.current) {
           inViewRef.current = true;
           setInView(true);
+        } else if (!entry.isIntersecting && inViewRef.current) {
+          inViewRef.current = false;
+          setInView(false);
         }
       },
-      { threshold: 0.16 }
+      { threshold: [0, 0.16] }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -503,7 +508,7 @@ export default function ServicesOrbitalShowcase({
                   aria-selected={isActive}
                   onClick={() => goToIndex(idx)}
                   style={{
-                    animationDelay: inView ? `${idx * 75}ms` : undefined,
+                    animationDelay: inView ? `${idx * 95}ms` : undefined,
                     ...(adaptive
                       ? isActive
                         ? {
@@ -604,13 +609,14 @@ export default function ServicesOrbitalShowcase({
                 />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#141314] via-[#141314]/55 to-[#141314]/10" />
 
-                {/* Top: monumental index + chapter */}
-                <div className="absolute inset-x-0 top-0 flex items-start justify-between px-6 sm:px-7 pt-5 sm:pt-6">
-                  <span className="font-sans text-[64px] sm:text-[76px] font-bold leading-[0.8] tracking-[-0.06em] text-[#e6d4be]">
+                {/* Top: monumental index with gradient shimmer sweep */}
+                <div className="absolute inset-x-0 top-0 flex items-start justify-start px-6 sm:px-7 pt-5 sm:pt-6">
+                  <span
+                    className={`service-number-shimmer font-sans text-[64px] sm:text-[76px] font-bold leading-[0.8] tracking-[-0.06em] ${
+                      inView ? "is-revealed" : ""
+                    }`}
+                  >
                     {srv.number}
-                  </span>
-                  <span className="mt-1 bg-black/45 px-2.5 py-1 font-mono text-[9px] tracking-[0.2em] uppercase text-white/85 rounded-none">
-                    {srv.chapter}
                   </span>
                 </div>
 

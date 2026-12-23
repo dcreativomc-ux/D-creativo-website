@@ -9,6 +9,7 @@ import FooterSection from "@/components/FooterSection";
 import FooterCurtainReveal from "@/components/FooterCurtainReveal";
 import InteractiveCtaButton from "@/components/InteractiveCtaButton";
 import { useLanguage } from "@/context/LanguageContext";
+import ElasticHeading from "@/components/ElasticHeading";
 import { usePreloader } from "@/context/PreloaderContext";
 
 interface DisciplineItem {
@@ -208,9 +209,11 @@ export default function NosotrosPage() {
           {/* Row 1: Giant "descubre" / "discover" + top-right editorial paragraph */}
           <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr] items-center gap-6 lg:gap-14">
             <div ref={topWordRef} className="will-change-transform">
-              <h1 className="font-sans text-[56px] sm:text-[92px] md:text-[112px] lg:text-[136px] xl:text-[152px] font-normal tracking-[-0.045em] leading-[0.92] text-[#141314]">
-                {lang === "es" ? "descubre" : "discover"}
-              </h1>
+              <ElasticHeading
+                as="h1"
+                text={lang === "es" ? "descubre" : "discover"}
+                className="font-sans text-[56px] sm:text-[92px] md:text-[112px] lg:text-[136px] xl:text-[152px] font-normal tracking-[-0.045em] leading-[0.92] text-[#141314] cursor-default"
+              />
             </div>
 
             <p className="max-w-[380px] font-sans text-xs sm:text-[14px] leading-[1.7] text-[#4a494a] lg:pt-4">

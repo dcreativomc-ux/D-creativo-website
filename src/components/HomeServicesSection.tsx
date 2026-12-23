@@ -4,6 +4,7 @@ import React, { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import ServicesOrbitalShowcase from "@/components/ServicesOrbitalShowcase";
+import ElasticHeading from "@/components/ElasticHeading";
 import { usePreloader } from "@/context/PreloaderContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { SERVICES } from "@/data/services";
@@ -39,9 +40,10 @@ export default function HomeServicesSection() {
           paddingRight: "clamp(20px, 3vw, 48px)",
         }}
       >
-        <h2 className="font-sans text-4xl sm:text-5xl lg:text-[64px] font-bold tracking-[-0.04em] leading-[0.96] text-[#141314] uppercase">
-          {lang === "es" ? "NUESTROS SERVICIOS" : "OUR SERVICES"}
-        </h2>
+        <ElasticHeading
+          text={lang === "es" ? "NUESTROS SERVICIOS" : "OUR SERVICES"}
+          className="font-sans text-4xl sm:text-5xl lg:text-[64px] font-bold tracking-[-0.04em] leading-[0.96] text-[#141314] uppercase cursor-default"
+        />
         <p className="mx-auto mt-4 max-w-xl font-sans text-sm sm:text-base text-[#525152] leading-relaxed">
           {lang === "es"
             ? "Estrategia, producción audiovisual, diseño y desarrollo web construidos para que tu marca destaque."

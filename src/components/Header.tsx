@@ -23,6 +23,19 @@ const NAV_ITEMS: NavItem[] = [
   { label: { es: "Contacto", en: "Contact" }, href: "/contacto" },
 ];
 
+// Per-letter geometry of /logoo.png (measured) + irregular motion personality for the accordion
+const LOGO_LETTERS = [
+  { left: 2.82, width: 5.32, imgLeft: 42.82, ly: -10, lr: -40, suckDelay: 120, expelDelay: 60 },
+  { left: 14.88, width: 13.61, imgLeft: 54.88, ly: 12, lr: 35, suckDelay: 0, expelDelay: 0 },
+  { left: 33.94, width: 12.75, imgLeft: 73.94, ly: -14, lr: -25, suckDelay: 210, expelDelay: 140 },
+  { left: 50.83, width: 12.75, imgLeft: 90.83, ly: 8, lr: 50, suckDelay: 60, expelDelay: 30 },
+  { left: 68.22, width: 16.09, imgLeft: 108.22, ly: -9, lr: -45, suckDelay: 260, expelDelay: 200 },
+  { left: 85.73, width: 14.85, imgLeft: 125.73, ly: 15, lr: 30, suckDelay: 30, expelDelay: 100 },
+  { left: 104.79, width: 2.17, imgLeft: 144.79, ly: -12, lr: -60, suckDelay: 180, expelDelay: 20 },
+  { left: 111.29, width: 16.09, imgLeft: 151.29, ly: 10, lr: 40, suckDelay: 90, expelDelay: 170 },
+  { left: 130.10, width: 15.90, imgLeft: 170.10, ly: -16, lr: -35, suckDelay: 150, expelDelay: 80 },
+];
+
 export default function Header() {
   const { isLoading, replayPreloader, triggerPageTransition } = usePreloader();
   const { lang, setLang } = useLanguage();
@@ -30,6 +43,10 @@ export default function Header() {
   const pathname = usePathname();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isOverLightBg, setIsOverLightBg] = useState(false);
+  const [isLogoCollapsed, setIsLogoCollapsed] = useState(false);
+  const [logoAnim, setLogoAnim] = useState<"gulp" | "spit" | null>(null);
+  const prevCollapsedRef = useRef(false);
+  const lastScrollYRef = useRef(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [hoveredNavIdx, setHoveredNavIdx] = useState<number | null>(null);
   const hoverResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -165,12 +182,25 @@ export default function Header() {
       // Support light sections embedded in dark pages (e.g. Services/Portfolio on Home)
       const lightSections = document.querySelectorAll("[data-light-section]");
       let overLightSection = false;
+      let firstLightTop = Infinity;
       for (let i = 0; i < lightSections.length; i++) {
         const rect = lightSections[i].getBoundingClientRect();
+        if (i === 0) firstLightTop = rect.top;
         if (rect.top <= 72 && rect.bottom >= 72) {
           overLightSection = true;
           break;
         }
+      }
+
+      const dirDown = y >= lastScrollYRef.current;
+      lastScrollYRef.current = y;
+      if (pathname === "/") {
+        // On Home: collapse just before entering the first white section; expand back when returning to dark hero
+        const threshold = dirDown ? 150 : 80;
+        setIsLogoCollapsed(overLightSection || firstLightTop < threshold);
+      } else {
+        // On all other pages: smart scroll-based collapse with hysteresis (no flicker)
+        setIsLogoCollapsed(dirDown ? y > 120 : y > 60);
       }
 
       if (isLightTop) {
@@ -227,6 +257,17 @@ export default function Header() {
   const isLightTopPage = pathname === "/servicios";
   const isMenuLight = isOverLightBg || (isLightTopPage && !isScrolled);
   const useLightBar = isMenuLight;
+  // Smart wordmark accordion active on ALL pages (expands when menu is open)
+  const logoCollapsed = isLogoCollapsed && !isMenuOpen;
+
+  // Only fire gulp/spit when logoCollapsed ACTUALLY transitions (works seamlessly across dark & light bars)
+  useEffect(() => {
+    if (prevCollapsedRef.current === logoCollapsed) return;
+    prevCollapsedRef.current = logoCollapsed;
+    setLogoAnim(logoCollapsed ? "gulp" : "spit");
+    const t = window.setTimeout(() => setLogoAnim(null), 1250);
+    return () => window.clearTimeout(t);
+  }, [logoCollapsed]);
 
   const navigateTo = (href: string, withPreloader = false) => {
     setIsMenuOpen(false);
@@ -281,7 +322,7 @@ export default function Header() {
             paddingRight: "clamp(14px, 1.6vw, 18px)",
           }}
         >
-          {/* Left: Brand Logo */}
+          {/* Left: Brand Logo — SINGLE unified DOM element (zero remount, zero double-bounce, works even on fast scroll!) */}
           <div className="flex items-center">
             <a
               href="/"
@@ -290,21 +331,73 @@ export default function Header() {
                 navigateTo("/", true);
               }}
               className="cursor-pointer block"
+              aria-label="D-CREATIVO Inicio"
             >
-              {useLightBar ? (
-                <span className="relative block h-9 w-[190px] overflow-hidden">
-                  <Image
-                    src="/logo2.png"
-                    loading="eager"
+              <span
+                className={`relative flex h-9 items-center transition-[filter] duration-300 ${
+                  useLightBar ? "brightness-0" : "brightness-100"
+                }`}
+              >
+                {/* The D: always visible; plays gulp/spit only when logoCollapsed actually transitions */}
+                <span
+                  className={`relative block h-9 w-[40px] shrink-0 overflow-hidden ${
+                    logoAnim === "gulp"
+                      ? "animate-logo-gulp"
+                      : logoAnim === "spit"
+                        ? "animate-logo-spit"
+                        : ""
+                  }`}
+                >
+                  <img
+                    src="/logoo.png"
                     alt="D-CREATIVO"
-                    width={2048}
-                    height={576}
-                    className="absolute -left-[44px] -top-[21px] h-[77px] w-[273px] max-w-none mix-blend-multiply"
+                    className="absolute left-0 top-0 h-9 w-[186px] max-w-none block"
                   />
                 </span>
-              ) : (
-                <GoodLogo className="h-8 md:h-9 w-auto text-[#eeeeee]" />
-              )}
+                {/* -CREATIVO: each letter is expelled out of the D / sucked back in seamlessly across dark & light */}
+                <span
+                  aria-hidden="true"
+                  className="relative block h-9"
+                  style={{
+                    width: logoCollapsed ? 0 : 146,
+                    transition: logoCollapsed
+                      ? "width 360ms ease-in 420ms"
+                      : "width 420ms cubic-bezier(0.34,1.4,0.5,1)",
+                  }}
+                >
+                  {LOGO_LETTERS.map((L, i) => (
+                    <span
+                      key={i}
+                      className={`logo-letter ${
+                        logoAnim === "gulp"
+                          ? "is-suck"
+                          : logoAnim === "spit"
+                            ? "is-expel"
+                            : logoCollapsed
+                              ? "is-closed"
+                              : ""
+                      }`}
+                      style={
+                        {
+                          left: `${L.left}px`,
+                          width: `${L.width}px`,
+                          "--lx": `${-L.left}px`,
+                          "--ly": `${L.ly}px`,
+                          "--lr": `${L.lr}deg`,
+                          "--ld": `${logoAnim === "gulp" ? L.suckDelay : L.expelDelay}ms`,
+                        } as React.CSSProperties
+                      }
+                    >
+                      <img
+                        src="/logoo.png"
+                        alt=""
+                        className="absolute top-0 h-9 w-[186px] max-w-none block"
+                        style={{ left: `${-L.imgLeft}px` }}
+                      />
+                    </span>
+                  ))}
+                </span>
+              </span>
             </a>
           </div>
 
@@ -389,7 +482,7 @@ export default function Header() {
               <span
                 className={`block h-[2px] w-6 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isMenuOpen
-                    ? "translate-y-[7px] rotate-45 bg-[#e6d4be]"
+                    ? `translate-y-[7px] rotate-45 ${useLightBar ? "bg-[#141314]" : "bg-[#e6d4be]"}`
                     : useLightBar
                       ? "bg-[#141314]"
                       : "bg-[#eeeeee]"
@@ -398,7 +491,7 @@ export default function Header() {
               <span
                 className={`block h-[2px] w-4 transition-all duration-200 ${
                   isMenuOpen
-                    ? "opacity-0 bg-[#e6d4be]"
+                    ? `opacity-0 ${useLightBar ? "bg-[#141314]" : "bg-[#e6d4be]"}`
                     : useLightBar
                       ? "opacity-100 bg-[#141314]"
                       : "opacity-100 bg-[#eeeeee]"
@@ -407,7 +500,7 @@ export default function Header() {
               <span
                 className={`block h-[2px] w-6 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isMenuOpen
-                    ? "-translate-y-[7px] -rotate-45 bg-[#e6d4be]"
+                    ? `-translate-y-[7px] -rotate-45 ${useLightBar ? "bg-[#141314]" : "bg-[#e6d4be]"}`
                     : useLightBar
                       ? "bg-[#141314]"
                       : "bg-[#eeeeee]"

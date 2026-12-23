@@ -7,6 +7,7 @@ import FooterCurtainReveal from "@/components/FooterCurtainReveal";
 import TumbleDeckShowcase, { type TumbleCard } from "@/components/ui/tumble-deck-showcase";
 import PortfolioProjectModal from "@/components/PortfolioProjectModal";
 import { useLanguage } from "@/context/LanguageContext";
+import ElasticHeading from "@/components/ElasticHeading";
 import { getPortfolioProjects, type PortfolioProject } from "@/data/portfolio";
 
 export default function PortafolioPage() {
@@ -131,9 +132,11 @@ export default function PortafolioPage() {
               <p className="font-mono text-[11px] tracking-[0.22em] text-[#666566] uppercase mb-2">
                 {lang === "es" ? "ARCHIVO CREATIVO — D-CREATIVO" : "CREATIVE ARCHIVE — D-CREATIVO"}
               </p>
-              <h1 className="font-sans text-5xl sm:text-7xl lg:text-[84px] font-bold tracking-[-0.045em] leading-[0.94] text-[#141314] uppercase">
-                {lang === "es" ? "PORTAFOLIO" : "PORTFOLIO"}
-              </h1>
+              <ElasticHeading
+                as="h1"
+                text={lang === "es" ? "PORTAFOLIO" : "PORTFOLIO"}
+                className="font-sans text-5xl sm:text-7xl lg:text-[84px] font-bold tracking-[-0.045em] leading-[0.94] text-[#141314] uppercase cursor-default"
+              />
             </div>
 
             <p className="max-w-md font-sans text-sm sm:text-base text-[#525152] leading-relaxed">
@@ -168,7 +171,7 @@ export default function PortafolioPage() {
                       key={proj.id}
                       type="button"
                       onClick={() => jumpToCardIndex(idx)}
-                      className={`px-3 py-1.5 border font-mono text-[10px] sm:text-[11px] tracking-[0.12em] uppercase transition-colors duration-300 cursor-pointer ${
+                      className={`px-3 py-1.5 border font-mono text-[10px] sm:text-[11px] tracking-[0.12em] uppercase rounded-none hover:rounded-[22px] transition-[border-radius,background-color,color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] duration-300 cursor-pointer ${
                         isSelected
                           ? "bg-[#141314] text-white border-[#141314]"
                           : "bg-white text-[#141314] border-black/15 hover:border-[#141314]"
@@ -200,7 +203,7 @@ export default function PortafolioPage() {
                     type="button"
                     onClick={() => stepDeck(-1)}
                     aria-label={lang === "es" ? "Anterior" : "Previous"}
-                    className="flex h-9 w-9 items-center justify-center border border-black/15 bg-white text-[#141314] transition-colors hover:bg-[#141314] hover:text-white cursor-pointer"
+                    className="flex h-9 w-9 items-center justify-center border border-black/15 bg-white text-[#141314] rounded-none hover:rounded-[18px] transition-[border-radius,background-color,color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#141314] hover:text-white cursor-pointer"
                   >
                     <ArrowLeft className="h-4 w-4" />
                   </button>
@@ -208,14 +211,14 @@ export default function PortafolioPage() {
                     type="button"
                     onClick={() => stepDeck(1)}
                     aria-label={lang === "es" ? "Siguiente" : "Next"}
-                    className="flex h-9 w-9 items-center justify-center border border-black/15 bg-white text-[#141314] transition-colors hover:bg-[#141314] hover:text-white cursor-pointer"
+                    className="flex h-9 w-9 items-center justify-center border border-black/15 bg-white text-[#141314] rounded-none hover:rounded-[18px] transition-[border-radius,background-color,color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#141314] hover:text-white cursor-pointer"
                   >
                     <ArrowRight className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setOpenProject(activeProject)}
-                    className="group inline-flex h-9 items-center gap-2 border border-[#141314] bg-[#141314] px-4 font-mono text-[11px] font-semibold tracking-[0.14em] text-white uppercase transition-colors hover:bg-[#262526] cursor-pointer"
+                    className="group inline-flex h-9 items-center gap-2 border border-[#141314] bg-[#141314] px-4 font-mono text-[11px] font-semibold tracking-[0.14em] text-white uppercase rounded-none hover:rounded-[18px] transition-[border-radius,background-color,color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#262526] cursor-pointer"
                   >
                     <span>{lang === "es" ? "ABRIR DETALLE" : "OPEN PROJECT"}</span>
                     <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />

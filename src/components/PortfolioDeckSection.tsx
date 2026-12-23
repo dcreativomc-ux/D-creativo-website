@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 import TumbleDeckShowcase, { type TumbleCard } from "@/components/ui/tumble-deck-showcase";
 import PortfolioProjectModal from "@/components/PortfolioProjectModal";
+import ElasticHeading from "@/components/ElasticHeading";
 import { useLanguage } from "@/context/LanguageContext";
 import { usePreloader } from "@/context/PreloaderContext";
 import { getPortfolioProjects, type PortfolioProject } from "@/data/portfolio";
@@ -15,6 +16,10 @@ export default function PortfolioDeckSection() {
   const { triggerPageTransition } = usePreloader();
   const sectionRef = useRef<HTMLElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const headerLeftRef = useRef<HTMLDivElement | null>(null);
+  const headerRightRef = useRef<HTMLDivElement | null>(null);
+  const deckWrapRef = useRef<HTMLDivElement | null>(null);
+  const bottomBarRef = useRef<HTMLDivElement | null>(null);
   const stepRef = useRef<{
     step: (dir: 1 | -1) => void;
     goToIndex: (index: number) => void;
@@ -52,7 +57,8 @@ export default function PortfolioDeckSection() {
       if (!el) return;
 
       const rect = el.getBoundingClientRect();
-      const scrollable = Math.max(el.offsetHeight - window.innerHeight, 1);
+      const vh = window.innerHeight || 1;
+      const scrollable = Math.max(el.offsetHeight - vh, 1);
       const traveled = Math.min(Math.max(-rect.top, 0), scrollable);
       const progress = traveled / scrollable;
 
@@ -62,6 +68,43 @@ export default function PortfolioDeckSection() {
 
       if (progressBarRef.current) {
         progressBarRef.current.style.transform = `scaleX(${progress.toFixed(4)})`;
+      }
+
+      // Smooth GPU-composited bidirectional entrance & exit choreography
+      const clamp = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : v);
+      const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+      const easeIn = (t: number) => t * t;
+
+      // enterT: 0 when section top is at viewport bottom -> 1 when top hits 0
+      const enterRaw = clamp((vh - rect.top) / (vh * 0.85));
+      const enterT = easeOut(enterRaw);
+      // exitT: 0 while sticky -> 1 as section bottom rises above viewport height
+      const exitRaw = clamp((vh - rect.bottom) / (vh * 0.85));
+      const exitT = easeIn(exitRaw);
+
+      const visOp = Math.min(enterT * 1.15, 1) * (1 - exitT * 0.85);
+
+      if (headerLeftRef.current) {
+        const yOff = (1 - enterT) * 52 - exitT * 36;
+        headerLeftRef.current.style.opacity = visOp.toFixed(3);
+        headerLeftRef.current.style.transform = `translate3d(0, ${yOff.toFixed(1)}px, 0)`;
+      }
+      if (headerRightRef.current) {
+        const xOff = (1 - enterT) * 48 + exitT * 28;
+        const yOff = -exitT * 24;
+        headerRightRef.current.style.opacity = visOp.toFixed(3);
+        headerRightRef.current.style.transform = `translate3d(${xOff.toFixed(1)}px, ${yOff.toFixed(1)}px, 0)`;
+      }
+      if (deckWrapRef.current) {
+        const sc = 0.86 + enterT * 0.14 - exitT * 0.08;
+        const yOff = (1 - enterT) * 76 - exitT * 48;
+        deckWrapRef.current.style.opacity = Math.min(1, enterT * 1.25 * (1 - exitT * 0.7)).toFixed(3);
+        deckWrapRef.current.style.transform = `translate3d(0, ${yOff.toFixed(1)}px, 0) scale(${sc.toFixed(4)})`;
+      }
+      if (bottomBarRef.current) {
+        const yOff = (1 - enterT) * 32 + exitT * 24;
+        bottomBarRef.current.style.opacity = Math.min(1, enterT * 1.2 * (1 - exitT * 0.85)).toFixed(3);
+        bottomBarRef.current.style.transform = `translate3d(0, ${yOff.toFixed(1)}px, 0)`;
       }
     };
 
@@ -113,16 +156,23 @@ export default function PortfolioDeckSection() {
               paddingRight: "clamp(20px, 3vw, 48px)",
             }}
           >
-            <div>
+            <div
+              ref={headerLeftRef}
+              className="will-change-transform"
+            >
               <p className="font-mono text-[10px] sm:text-[11px] tracking-[0.22em] text-[#666566] uppercase mb-1">
                 {lang === "es" ? "TRABAJO SELECCIONADO" : "SELECTED WORK"}
               </p>
-              <h2 className="font-sans text-4xl sm:text-5xl lg:text-6xl font-bold tracking-[-0.04em] leading-[0.95] text-[#141314] uppercase">
-                {lang === "es" ? "PORTAFOLIO" : "PORTFOLIO"}
-              </h2>
+              <ElasticHeading
+                text={lang === "es" ? "PORTAFOLIO" : "PORTFOLIO"}
+                className="font-sans text-4xl sm:text-5xl lg:text-6xl font-bold tracking-[-0.04em] leading-[0.95] text-[#141314] uppercase cursor-default"
+              />
             </div>
 
-            <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-5">
+            <div
+              ref={headerRightRef}
+              className="flex items-center justify-between sm:justify-end gap-3 sm:gap-5 will-change-transform"
+            >
               <div className="text-left sm:text-right">
                 <p className="font-mono text-[11px] font-bold tracking-[0.14em] text-[#141314] uppercase">
                   {currentProject.number} / 0{totalCards} — {currentProject.client}
@@ -140,7 +190,7 @@ export default function PortfolioDeckSection() {
                     setControlledPos(scrollPosRef.current + manualOffsetRef.current);
                   }}
                   aria-label={lang === "es" ? "Proyecto anterior" : "Previous project"}
-                  className="flex h-9 w-9 items-center justify-center border border-black/15 bg-white text-[#141314] transition-colors hover:bg-[#141314] hover:text-[#e6d4be] hover:border-[#141314] cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center border border-black/15 bg-white text-[#141314] rounded-none hover:rounded-[18px] transition-[border-radius,background-color,color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#141314] hover:text-[#e6d4be] hover:border-[#141314] cursor-pointer"
                 >
                   <ArrowLeft className="h-4 w-4" />
                 </button>
@@ -151,7 +201,7 @@ export default function PortfolioDeckSection() {
                     setControlledPos(scrollPosRef.current + manualOffsetRef.current);
                   }}
                   aria-label={lang === "es" ? "Siguiente proyecto" : "Next project"}
-                  className="flex h-9 w-9 items-center justify-center border border-black/15 bg-white text-[#141314] transition-colors hover:bg-[#141314] hover:text-[#e6d4be] hover:border-[#141314] cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center border border-black/15 bg-white text-[#141314] rounded-none hover:rounded-[18px] transition-[border-radius,background-color,color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#141314] hover:text-[#e6d4be] hover:border-[#141314] cursor-pointer"
                 >
                   <ArrowRight className="h-4 w-4" />
                 </button>
@@ -160,7 +210,7 @@ export default function PortfolioDeckSection() {
           </div>
 
           {/* 3D Tumble Deck Centerpiece (click opens project detail with Polaroid carousel) */}
-          <div className="relative flex-1 min-h-0 w-full">
+          <div ref={deckWrapRef} className="relative flex-1 min-h-0 w-full will-change-transform">
             <TumbleDeckShowcase
               cards={cards}
               height="100%"
@@ -182,7 +232,8 @@ export default function PortfolioDeckSection() {
 
           {/* Bottom Editorial Status Bar */}
           <div
-            className="relative z-20 flex items-center justify-between border-t border-black/10 py-4 bg-[#f4f3ef]"
+            ref={bottomBarRef}
+            className="relative z-20 flex items-center justify-between border-t border-black/10 py-4 bg-[#f4f3ef] will-change-transform"
             style={{
               paddingLeft: "clamp(20px, 3vw, 48px)",
               paddingRight: "clamp(20px, 3vw, 48px)",
@@ -201,7 +252,7 @@ export default function PortfolioDeckSection() {
                   router.push("/portafolio");
                 })
               }
-              className="group inline-flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.16em] text-[#141314] uppercase border border-[#141314] px-4 py-2 transition-colors hover:bg-[#141314] hover:text-[#e6d4be] cursor-pointer"
+              className="group inline-flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.16em] text-[#141314] uppercase border border-[#141314] px-4 py-2 rounded-none hover:rounded-[22px] transition-[border-radius,background-color,color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#141314] hover:text-[#e6d4be] cursor-pointer"
             >
               <span>{lang === "es" ? "VER PORTAFOLIO" : "VIEW PORTFOLIO"}</span>
               <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />

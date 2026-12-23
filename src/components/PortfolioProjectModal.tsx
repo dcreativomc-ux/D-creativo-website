@@ -138,7 +138,7 @@ export default function PortfolioProjectModal({
               <button
                 type="button"
                 onClick={() => setLightboxIdx(0)}
-                className="hidden sm:inline-flex h-9 items-center gap-1.5 border border-black/15 bg-white px-3 font-mono text-[10px] tracking-[0.14em] text-[#141314] uppercase transition-colors hover:bg-[#141314] hover:text-white cursor-pointer"
+                className="hidden sm:inline-flex h-9 items-center gap-1.5 border border-black/15 bg-white px-3 font-mono text-[10px] tracking-[0.14em] text-[#141314] uppercase rounded-none hover:rounded-[18px] transition-[border-radius,background-color,color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#141314] hover:text-white cursor-pointer"
               >
                 <Maximize2 className="h-3.5 w-3.5" />
                 <span>{lang === "es" ? "VER EN GRANDE" : "EXPAND PHOTO"}</span>
@@ -147,7 +147,7 @@ export default function PortfolioProjectModal({
                 type="button"
                 onClick={onClose}
                 aria-label={lang === "es" ? "Cerrar detalle" : "Close details"}
-                className="flex h-9 w-9 shrink-0 items-center justify-center border border-black/15 bg-white text-[#141314] transition-colors hover:bg-[#141314] hover:text-white cursor-pointer"
+                className="flex h-9 w-9 shrink-0 items-center justify-center border border-black/15 bg-white text-[#141314] rounded-none hover:rounded-[18px] transition-[border-radius,background-color,color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#141314] hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -187,7 +187,7 @@ export default function PortfolioProjectModal({
               <button
                 type="button"
                 onClick={scrollToDetails}
-                className="inline-flex items-center gap-2.5 rounded-none border border-black/20 bg-white px-5 py-2.5 font-mono text-[10px] sm:text-[11px] font-medium tracking-[0.18em] text-[#141314] uppercase shadow-[0_6px_18px_rgba(20,19,20,0.06)] transition-colors hover:border-[#141314] hover:bg-[#f4f3ef] cursor-pointer"
+                className="inline-flex items-center gap-2.5 rounded-none border border-black/20 bg-white px-5 py-2.5 font-mono text-[10px] sm:text-[11px] font-medium tracking-[0.18em] text-[#141314] uppercase shadow-[0_6px_18px_rgba(20,19,20,0.06)] rounded-none hover:rounded-[22px] transition-[border-radius,background-color,color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#141314] hover:bg-[#f4f3ef] cursor-pointer"
               >
                 <span>
                   {lang === "es"
@@ -260,7 +260,7 @@ export default function PortfolioProjectModal({
                       router.push(`/servicios/${renderedProject.serviceSlug}`);
                     });
                   }}
-                  className="group inline-flex items-center gap-2 border border-[#141314] bg-[#141314] px-4 py-2.5 font-mono text-[11px] font-semibold tracking-[0.14em] text-white uppercase transition-colors hover:bg-[#2a292a] cursor-pointer"
+                  className="group inline-flex items-center gap-2 border border-[#141314] bg-[#141314] px-4 py-2.5 font-mono text-[11px] font-semibold tracking-[0.14em] text-white uppercase rounded-none hover:rounded-[22px] transition-[border-radius,background-color,color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#2a292a] cursor-pointer"
                 >
                   <span>{lang === "es" ? "VER SERVICIO" : "EXPLORE SERVICE"}</span>
                   <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -273,7 +273,7 @@ export default function PortfolioProjectModal({
                       router.push("/contacto");
                     });
                   }}
-                  className="inline-flex items-center gap-2 border border-black/20 bg-white px-4 py-2.5 font-mono text-[11px] font-semibold tracking-[0.14em] text-[#141314] uppercase transition-colors hover:border-[#141314] cursor-pointer"
+                  className="inline-flex items-center gap-2 border border-black/20 bg-white px-4 py-2.5 font-mono text-[11px] font-semibold tracking-[0.14em] text-[#141314] uppercase rounded-none hover:rounded-[22px] transition-[border-radius,background-color,color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#141314] cursor-pointer"
                 >
                   {lang === "es" ? "COTIZAR SIMILAR" : "START SIMILAR"}
                 </button>

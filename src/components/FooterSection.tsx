@@ -558,10 +558,10 @@ export default function FooterSection() {
         </div>
       </div>
 
-      {/* Bottom interactive watermark */}
-      <div className="relative z-0 w-full overflow-hidden pointer-events-none select-none text-center pt-6 sm:pt-8 pb-12 sm:pb-4">
+      {/* Bottom interactive watermark — spans edge-to-edge */}
+      <div className="relative z-0 w-full overflow-hidden pointer-events-none select-none pt-6 sm:pt-8 pb-12 sm:pb-4">
         <h1
-          className="footer-wordmark pointer-events-auto cursor-crosshair text-[16.2vw] font-bold tracking-[-0.055em] leading-[0.76] text-[#242426] uppercase"
+          className="footer-wordmark pointer-events-auto cursor-crosshair flex w-full items-baseline justify-between px-0 text-[16.4vw] font-bold tracking-[-0.055em] leading-[0.76] text-[#242426] uppercase"
           style={{
             fontFamily: "var(--font-dm-sans), sans-serif",
             textTransform: "none",

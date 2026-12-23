@@ -689,19 +689,27 @@ body {
 @keyframes marioBlockPop {
   0% {
     opacity: 0;
-    transform: translate3d(0, 18px, 0) scale(0.92);
+    transform: translate3d(0, 30px, 0) scale(0.85, 0.85);
   }
-  38% {
+  22% {
     opacity: 1;
-    transform: translate3d(0, -15px, 0) scale(1.06, 0.94);
+    transform: translate3d(0, -46px, 0) scale(0.94, 1.12);
   }
-  65% {
+  34% {
     opacity: 1;
-    transform: translate3d(0, 4px, 0) scale(0.98, 1.03);
+    transform: translate3d(0, -50px, 0) scale(1.12, 0.88);
   }
-  84% {
+  56% {
     opacity: 1;
-    transform: translate3d(0, -3px, 0) scale(1.01, 0.99);
+    transform: translate3d(0, 9px, 0) scale(1.06, 0.92);
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(0, -12px, 0) scale(0.98, 1.05);
+  }
+  86% {
+    opacity: 1;
+    transform: translate3d(0, 3px, 0) scale(1.01, 0.99);
   }
   100% {
     opacity: 1;
@@ -711,6 +719,102 @@ body {
 
 .animate-mario-block-pop {
   opacity: 0;
-  animation: marioBlockPop 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: marioBlockPop 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
+}
+
+/* Navbar logo: the D gulps the folded wordmark (collapse) and spits it back out (expand) */
+@keyframes logoGulp {
+  0% { transform: scale(1, 1); }
+  45% { transform: scale(1, 1); }
+  62% { transform: scale(1.22, 0.86) translate3d(2px, 0, 0); }
+  78% { transform: scale(0.92, 1.1); }
+  90% { transform: scale(1.05, 0.97); }
+  100% { transform: scale(1, 1); }
+}
+@keyframes logoSpit {
+  0% { transform: scale(1.16, 0.9); }
+  30% { transform: scale(0.94, 1.08); }
+  60% { transform: scale(1.03, 0.98); }
+  100% { transform: scale(1, 1); }
+}
+.animate-logo-gulp {
+  transform-origin: 20% 60%;
+  animation: logoGulp 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-logo-spit {
+  transform-origin: 20% 60%;
+  animation: logoSpit 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Service card number: solid champagne base with a crisp white light sweep (zero glow) */
+@keyframes numberSweepA {
+  0% { background-position: 100% 0, 0 0; }
+  100% { background-position: 0% 0, 0 0; }
+}
+@keyframes numberSweepB {
+  0% { background-position: 100% 0, 0 0; }
+  100% { background-position: 0% 0, 0 0; }
+}
+.service-number-shimmer {
+  color: #e6d4be;
+  background-image:
+    linear-gradient(105deg, transparent 0%, transparent 38%, rgba(255, 255, 255, 0.98) 50%, transparent 62%, transparent 100%),
+    linear-gradient(#e6d4be, #e6d4be);
+  background-size: 300% 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+  background-position: 100% 0, 0 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.service-number-shimmer.is-revealed {
+  animation: numberSweepA 1.2s cubic-bezier(0.37, 0, 0.63, 1) 1 both;
+}
+.group:hover .service-number-shimmer {
+  animation: numberSweepB 0.95s cubic-bezier(0.37, 0, 0.63, 1) 1 both;
+}
+
+/* Global reduced-motion support for accessibility & vestibular comfort */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Navbar logo letters: expelled out of the D and sucked back in, each with its own irregular timing */
+@keyframes logoLetterExpel {
+  0% { opacity: 0; transform: translate3d(var(--lx), 0, 0) scale(0.12) rotate(var(--lr)); }
+  30% { opacity: 1; transform: translate3d(calc(var(--lx) * -0.28), calc(var(--ly) * 1.6), 0) scale(1.45) rotate(calc(var(--lr) * -0.7)); }
+  58% { opacity: 1; transform: translate3d(calc(var(--lx) * 0.07), calc(var(--ly) * -0.55), 0) scale(0.88) rotate(calc(var(--lr) * 0.3)); }
+  80% { opacity: 1; transform: translate3d(calc(var(--lx) * -0.02), calc(var(--ly) * 0.16), 0) scale(1.05) rotate(calc(var(--lr) * -0.08)); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+}
+@keyframes logoLetterSuck {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  28% { opacity: 1; transform: translate3d(calc(var(--lx) * -0.08), calc(var(--ly) * -0.6), 0) scale(1.14) rotate(calc(var(--lr) * -0.3)); }
+  100% { opacity: 0; transform: translate3d(var(--lx), calc(var(--ly) * 0.3), 0) scale(0.1) rotate(var(--lr)); }
+}
+.logo-letter {
+  position: absolute;
+  top: 0;
+  height: 36px;
+  overflow: hidden;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+.logo-letter.is-closed {
+  opacity: 0;
+  transform: translate3d(var(--lx), 0, 0) scale(0.1) rotate(var(--lr));
+}
+.logo-letter.is-expel {
+  animation: logoLetterExpel 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--ld);
+}
+.logo-letter.is-suck {
+  animation: logoLetterSuck 0.62s cubic-bezier(0.55, 0, 0.85, 0.4) both;
+  animation-delay: var(--ld);
 }

@@ -130,8 +130,16 @@ export default function RootLayout({
               {/* Global Header */}
               <Header />
 
+              {/* Accessibility: Skip to main content for keyboard & screen-reader users */}
+              <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:bg-[#141314] focus:text-[#e6d4be] focus:px-4 focus:py-2 focus:font-mono focus:text-xs focus:uppercase focus:tracking-widest focus:border focus:border-[#e6d4be]"
+              >
+                Saltar al contenido principal
+              </a>
+
               {/* Page Content */}
-              <main className="flex-1 w-full relative z-10">{children}</main>
+              <main id="main-content" className="flex-1 w-full relative z-10">{children}</main>
             </PreloaderProvider>
           </ColorPaletteProvider>
         </LanguageProvider>

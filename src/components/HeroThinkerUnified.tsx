@@ -9,6 +9,8 @@ interface HeroThinkerUnifiedProps {
   cellSize?: number;
   scrollProgressRef: React.MutableRefObject<number>;
   bulbOnRef: React.MutableRefObject<boolean>;
+  /** Written every frame: screen-space origin of the final blast wave (so DOM text can react) */
+  blastOriginRef?: React.MutableRefObject<{ x: number; y: number }>;
   className?: string;
 }
 
@@ -47,6 +49,8 @@ interface UnifiedPoint {
   blastDirY: number;
   blastSpeed: number;
   blastGrav: number;
+  // Y-axis spin depth (scrollytelling Act 4) — pseudo-thickness, 0 for the bulb
+  depthZ: number;
 }
 
 interface ColorRGB {
@@ -87,6 +91,8 @@ const COLOR_PALETTE: ColorRGB[] = [
 ];
 
 // Mysterious mixed floating cloud tones (champagne + cool misty white + soft silver)
+const YELLOW_GLINT: ColorRGB = { r: 255, g: 224, b: 92 };
+
 const MYSTERY_PALETTE: ColorRGB[] = [
   { r: 230, g: 212, b: 190 }, // #e6d4be champagne
   { r: 242, g: 241, b: 237 }, // #f2f1ed soft ivory-white
@@ -130,6 +136,7 @@ export default function HeroThinkerUnified({
   cellSize = 6.5,
   scrollProgressRef,
   bulbOnRef,
+  blastOriginRef,
   className = "",
 }: HeroThinkerUnifiedProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -164,6 +171,10 @@ export default function HeroThinkerUnified({
     let bulbBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0, centerX: 0, centerY: 0, radius: 0 };
     let activeCellSize = cellSize;
     let maxCols = 0;
+    // Spin pivot of the Thinker body (bulb never spins) + figure height
+    let spin = { cx: 0, cy: 0, focal: 1, drawH: 0 };
+    const bulbQueue: { x: number; y: number; style: string; ch: string }[] = [];
+    const frontQueue: { x: number; y: number; style: string; ch: string }[] = [];
     let maxRows = 0;
 
     let pointerX = -9999;
@@ -294,6 +305,26 @@ export default function HeroThinkerUnified({
         radius: bulbRad,
       };
 
+      let bodyMinX = Infinity;
+      let bodyMaxX = -Infinity;
+      let bodyMinY = Infinity;
+      let bodyMaxY2 = -Infinity;
+      for (let i = 0; i < raw.length; i++) {
+        const rp = raw[i];
+        if (rp.isBulb) continue;
+        if (rp.posX < bodyMinX) bodyMinX = rp.posX;
+        if (rp.posX > bodyMaxX) bodyMaxX = rp.posX;
+        if (rp.posY < bodyMinY) bodyMinY = rp.posY;
+        if (rp.posY > bodyMaxY2) bodyMaxY2 = rp.posY;
+      }
+      spin = {
+        cx: bodyMinX < Infinity ? (bodyMinX + bodyMaxX) * 0.5 : destX + drawW * 0.5,
+        cy: bodyMinY < Infinity ? (bodyMinY + bodyMaxY2) * 0.5 : destY + drawH * 0.6,
+        focal: Math.max(1, drawW * 2.6),
+        drawH,
+      };
+      const thickness = bodyMaxX > bodyMinX ? (bodyMaxX - bodyMinX) * 0.2 : drawW * 0.16;
+
       // O(1) silhouette collision grid so falling bulb sparks slide smoothly off the Thinker
       const solidGrid = new Uint8Array(cols * rows);
       let maxBodyY = destY + rows * effCell - 4;
@@ -315,6 +346,7 @@ export default function HeroThinkerUnified({
       };
 
       const rand = mulberry32(2026);
+      const randZ = mulberry32(7701); // separate PRNG: does not disturb the original particle layout
       const minDim = Math.min(w, h);
 
       points = raw.map((rp, idx) => {
@@ -350,8 +382,11 @@ export default function HeroThinkerUnified({
 
         // Mysterious mixed color per floating particle (champagne, ivory-white, misty silver, glint)
         const cRoll = rand();
+        const yellowRoll = randZ();
         const floatColor =
-          cRoll < 0.48
+          rp.isBulb || yellowRoll < 0
+            ? YELLOW_GLINT
+            : cRoll < 0.48
             ? MYSTERY_PALETTE[0]
             : cRoll < 0.74
             ? MYSTERY_PALETTE[1]
@@ -382,7 +417,7 @@ export default function HeroThinkerUnified({
           freqY: 0.26 + rand() * 0.36,
           phaseX: rand() * Math.PI * 2,
           phaseY: rand() * Math.PI * 2,
-          isFloater: idx % 2 === 0 || isWide || isWordmarkSource,
+          isFloater: idx % 2 === 0 || isWide || isWordmarkSource || rp.isBulb,
           isWordmarkSource,
           convergeDelay,
           floatColor,
@@ -392,6 +427,7 @@ export default function HeroThinkerUnified({
           blastDirY: Math.sin(blastAngle),
           blastSpeed,
           blastGrav: rp.isBulb ? 210 + rand() * 230 : 35 + rand() * 80,
+          depthZ: rp.isBulb ? (randZ() - 0.5) * Math.max(10, (bulbMaxX - bulbMinX) * 0.14) : (randZ() - 0.5) * 2 * thickness * (0.45 + rp.brightness * 0.55),
         };
       });
 
@@ -413,7 +449,7 @@ export default function HeroThinkerUnified({
 
     const triggerClick = (clientX: number, clientY: number) => {
       const sp = scrollProgressRef.current;
-      if (sp < 0.32 || sp > 0.72) return;
+      if (sp < 0.3 || sp > 0.9) return;
 
       const rect = container.getBoundingClientRect();
       const clickX = Math.max(0, Math.min(rect.width, clientX - rect.left));
@@ -513,8 +549,59 @@ export default function HeroThinkerUnified({
       const sp = scrollProgressRef.current;
 
       // Single continuous timeline on ONE canvas -> 0.00% flicker, 0.00px shift, 0.00% model swap!
-      const assembleT = smoothstep(0.04, 0.44, sp);
-      const exitGlobalT = smoothstep(0.64, 1.0, sp);
+      // Scrollytelling timeline: Foco 0.30-0.50 | Thinker + spin 0.50-0.78 | Climax blast 0.78-0.94
+      if (sp >= 0.985) {
+        ctx.clearRect(0, 0, w, h);
+        return;
+      }
+      const bulbAssembleT = smoothstep(0.25, 0.36, sp);
+      const assembleT = smoothstep(0.44, 0.555, sp); // body (fast)
+      const exitGlobalT = smoothstep(0.9, 0.995, sp);
+      const rotT = smoothstep(0.54, 0.72, sp);
+      // gentle sway (never a full spin) so the Thinker stays readable
+      const bulbAngLand = (1 - smoothstep(0.47, 0.56, sp)) * Math.PI * 2;
+      const narrow = w < 700;
+      // Giant bulb (Foco) -> falls onto the head with a "pum" at ~0.56
+      const landRaw = clamp01((sp - 0.47) / 0.09);
+      const landE = landRaw * landRaw * landRaw;
+      const bulbH = Math.max(1, bulbBounds.maxY - bulbBounds.minY);
+      const bulbW = Math.max(1, bulbBounds.maxX - bulbBounds.minX);
+      const bigS = Math.max(1.3, Math.min(2.7, (h * (narrow ? 0.34 : 0.5)) / bulbH, (w * (narrow ? 0.62 : 0.3)) / bulbW));
+      const bulbScale = bigS + (1 - bigS) * landE;
+      const bigCx = narrow ? w * 0.5 : w * 0.7;
+      const bigCy = narrow ? h * 0.32 : h * 0.48;
+      const bulbCx2 = bigCx + (bulbBounds.centerX - bigCx) * landE;
+      const bulbCy2 = bigCy + (bulbBounds.centerY - bigCy) * landE;
+      const impact = Math.exp(-Math.pow((sp - 0.565) / 0.012, 2));
+      bulbQueue.length = 0;
+      const spinAngle = Math.sin(rotT * Math.PI * 2) * 0.7;
+      // bulb sways in perfect sync with the Thinker once it has landed
+      const bulbAng = bulbAngLand + spinAngle;
+      const bCos = Math.cos(bulbAng);
+      const bSin = Math.sin(bulbAng);
+      const spinCos = Math.cos(spinAngle);
+      const spinSin = Math.sin(spinAngle);
+      const spinning = rotT > 0.002 && rotT < 0.998;
+      const floatDim =
+        1 - 0.35 * smoothstep(0.1, 0.2, sp) - 0.3 * smoothstep(0.27, 0.4, sp);
+      const pk = (sp - 0.56) / 0.075;
+      const pcyc = pk >= 0 ? pk % 1.5 : 2;
+      const pulseIn = pcyc <= 1 ? (pk < 1.5 ? 1 : 0.4) * (1 - smoothstep(0.7, 0.73, sp)) : 0;
+      const pulsePhase = Math.min(1, pcyc);
+      const pulseFrontY = bulbBounds.maxY + pulsePhase * pulsePhase * spin.drawH * 0.9;
+      const pulseWidth = Math.max(30, activeCellSize * 16);
+      frontQueue.length = 0;
+      // Shift-left disassemble/reassemble (0.73 - 0.81) + bulb flicker (0.80 - 0.90)
+      const moveBase = smoothstep(0.73, 0.81, sp);
+      const shiftX = narrow ? 0 : -w * 0.26;
+      const flick = smoothstep(0.8, 0.9, sp);
+      const flickOn =
+        Math.sin(elapsed * 41) + Math.sin(elapsed * 23.7 + 1.3) > -0.15 + flick * 0.5 ? 1 : 0;
+      const flickMul = 1 - flick * (1 - flickOn) * 0.92;
+      if (blastOriginRef) {
+        blastOriginRef.current.x = bulbBounds.centerX + shiftX;
+        blastOriginRef.current.y = bulbBounds.centerY;
+      }
 
       ctx.clearRect(0, 0, w, h);
       ctx.font = `500 ${activeCellSize}px var(--font-dm-mono), monospace`;
@@ -551,7 +638,7 @@ export default function HeroThinkerUnified({
       }
 
       // Advance matrix rain only while Thinker is formed
-      const formedWeight = assembleT * (1 - exitGlobalT);
+      const formedWeight = Math.max(assembleT, bulbAssembleT * 0.5) * (1 - exitGlobalT);
       if (formedWeight > 0.35) {
         for (let s = 0; s < matrixStreams.length; s++) {
           const st = matrixStreams[s];
@@ -570,13 +657,14 @@ export default function HeroThinkerUnified({
 
       const hoverColor = COLOR_PALETTE[(colorModeRef.current + 1) % COLOR_PALETTE.length];
       const waveWidth = 90;
-      const mouseRadius = 115;
+      const mouseRadius = Math.max(assembleT, bulbAssembleT) < 0.45 ? 54 : 115;
 
       for (let i = 0; i < points.length; i++) {
         const pt = points[i];
 
+        const ptAssembleT = pt.isBulb ? bulbAssembleT : assembleT;
         const span = Math.max(0.24, 1 - pt.convergeDelay);
-        const localClamped = clamp01((assembleT - pt.convergeDelay) / span);
+        const localClamped = clamp01((ptAssembleT - pt.convergeDelay) / span);
         const invL = 1 - localClamped;
         const formT = 1 - invL * invL * invL;
         const floatWeight = 1 - formT;
@@ -588,6 +676,33 @@ export default function HeroThinkerUnified({
         let g = pt.colorG;
         let b = pt.colorB;
         let displayChar = pt.currentChar;
+        let depthShade = 0;
+        let isFront = false;
+
+        // Y-axis spin of the formed silhouette (bulb stays put above the head)
+        let formX = pt.origX;
+        let formY = pt.origY;
+        if (spinning && !pt.isBulb) {
+          const relX = pt.origX - spin.cx;
+          const rzv = -relX * spinSin + pt.depthZ * spinCos;
+          const rxv = relX * spinCos + pt.depthZ * spinSin;
+          const persp = 1 + (rzv - pt.depthZ) / spin.focal;
+          formX = spin.cx + rxv * persp;
+          formY = spin.cy + (pt.origY - spin.cy) * persp;
+          depthShade = Math.max(-1, Math.min(1, rzv / Math.max(1, spin.focal * 0.16)));
+          isFront = rzv >= 0;
+        }
+        if (pt.isBulb) {
+          const lx = pt.origX - bulbBounds.centerX;
+          const xr = lx * bCos + pt.depthZ * bSin;
+          const zr = -lx * bSin + pt.depthZ * bCos;
+          const bp = 1 + (zr - pt.depthZ) / spin.focal;
+          formX = bulbCx2 + xr * bulbScale * bp;
+          formY = bulbCy2 + (pt.origY - bulbBounds.centerY) * bulbScale * bp;
+          depthShade = Math.max(-1, Math.min(1, zr / Math.max(1, spin.focal * 0.1)));
+        }
+        x = formX;
+        y = formY;
 
         // 1. Beehive gravity-axis floating cloud & real D-CREATIVO pixel-stream -> converges into Thinker coordinates
         if (floatWeight > 0.002) {
@@ -635,19 +750,19 @@ export default function HeroThinkerUnified({
             }
           }
 
-          x = mx * floatWeight + pt.origX * formT;
-          y = my * floatWeight + pt.origY * formT;
+          x = mx * floatWeight + formX * formT;
+          y = my * floatWeight + formY * formT;
 
           // Blend mysterious mixed floating color (champagne / ivory-white / silver) smoothly into Thinker color
           r = Math.round(pt.floatColor.r * floatWeight + r * formT);
           g = Math.round(pt.floatColor.g * floatWeight + g * formT);
           b = Math.round(pt.floatColor.b * floatWeight + b * formT);
 
-          const baseFloatVis = pt.isWordmarkSource
+          const baseFloatVis = (pt.isBulb ? 1 : floatDim) * (pt.isWordmarkSource
             ? Math.min(0.95, smoothstep(0.01, 0.14, sp) * 0.92)
             : pt.isFloater
             ? 0.42 + 0.34 * (0.5 + 0.5 * Math.sin(elapsed * 0.9 + pt.phaseX))
-            : 0;
+            : 0);
           alpha = pt.baseAlpha * (baseFloatVis * floatWeight + formT);
           if (floatWeight > 0.48) displayChar = pt.floatChar;
         }
@@ -720,6 +835,18 @@ export default function HeroThinkerUnified({
             }
           }
 
+          // Subtle descending light pulse emitted by the bulb over the head
+          if (pulseIn > 0.01 && !pt.isBulb) {
+            const dPulse = (pt.origY - pulseFrontY) / pulseWidth;
+            const crest = Math.exp(-dPulse * dPulse) * pulseIn;
+            if (crest > 0.02) {
+              alpha = Math.min(1, alpha + crest * 0.32);
+              r = Math.min(255, Math.round(r + (255 - r) * crest * 0.55));
+              g = Math.min(255, Math.round(g + (240 - g) * crest * 0.5));
+              b = Math.min(255, Math.round(b + (200 - b) * crest * 0.35));
+            }
+          }
+
           if (pt.isBulb && bulbGlowProgress > 0.005) {
             const p = bulbGlowProgress;
             const br = pt.brightness;
@@ -741,6 +868,23 @@ export default function HeroThinkerUnified({
             g = Math.round(g * (1 - p) + yG * p);
             b = Math.round(b * (1 - p) + yB * p);
             alpha = Math.min(1, alpha + p * (br > 0.45 ? 0.26 : 0.14));
+          }
+        }
+
+        if (moveBase > 0.001) {
+          const dl = pt.exitDelay * 0.5;
+          const mt = clamp01((moveBase - dl) / (1 - dl));
+          const me = mt * mt * (3 - 2 * mt);
+          // Smooth coherent glide with a soft arc (no scatter, no fade)
+          const arc = Math.sin(Math.PI * me);
+          x += shiftX * me;
+          y -= arc * (6 + pt.depthZ * 0.0 + pt.exitDelay * 40);
+        }
+        if (pt.isBulb && flick > 0.01) {
+          alpha *= flickMul;
+          if (flickOn) {
+            r = 255;
+            g = Math.min(255, g + 40);
           }
         }
 
@@ -767,9 +911,42 @@ export default function HeroThinkerUnified({
           alpha *= Math.max(0, 1 - exLocal * 1.12);
         }
 
+        if (depthShade !== 0 && formT > 0.5) {
+          alpha *= 1 + depthShade * 0.28; // far side dims, near side brightens
+        }
+        if (pt.isBulb && impact > 0.02) {
+          alpha = Math.min(1, alpha + impact * 0.5);
+          r = 255;
+          g = Math.min(255, g + impact * 60);
+          b = Math.min(255, b + impact * 120);
+        }
         if (alpha <= 0.015) continue;
-        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+        const style = `rgba(${r}, ${g}, ${b}, ${Math.min(1, alpha).toFixed(3)})`;
+        if (pt.isBulb && formT > 0.02 && bulbScale > 1.02) {
+          bulbQueue.push({ x, y, style, ch: displayChar });
+          continue;
+        }
+        if (isFront) {
+          // Cheap Z-sort: far half drawn immediately, near half flushed after
+          frontQueue.push({ x, y, style, ch: displayChar });
+          continue;
+        }
+        ctx.fillStyle = style;
         ctx.fillText(displayChar, x, y);
+      }
+      if (bulbQueue.length > 0) {
+        ctx.font = `500 ${(activeCellSize * bulbScale).toFixed(1)}px var(--font-dm-mono), monospace`;
+        for (let q = 0; q < bulbQueue.length; q++) {
+          const f = bulbQueue[q];
+          ctx.fillStyle = f.style;
+          ctx.fillText(f.ch, f.x, f.y);
+        }
+        ctx.font = `500 ${activeCellSize}px var(--font-dm-mono), monospace`;
+      }
+      for (let q = 0; q < frontQueue.length; q++) {
+        const f = frontQueue[q];
+        ctx.fillStyle = f.style;
+        ctx.fillText(f.ch, f.x, f.y);
       }
 
       // Render cascading lightbulb click sparks (always cool on bounce -> never stick!)
@@ -873,7 +1050,7 @@ export default function HeroThinkerUnified({
       window.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerleave", onPointerLeave);
     };
-  }, [imageSrc, cellSize, scrollProgressRef, bulbOnRef, togglePalette]);
+  }, [imageSrc, cellSize, scrollProgressRef, bulbOnRef, blastOriginRef, togglePalette]);
 
   return (
     <div

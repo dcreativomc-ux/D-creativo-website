@@ -1,15 +1,12 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import HeroThinkerUnified from "./HeroThinkerUnified";
-import InteractiveCtaButton from "./InteractiveCtaButton";
 import ClientLogos from "./ClientLogos";
 import { usePreloader } from "@/context/PreloaderContext";
 import { useLanguage } from "@/context/LanguageContext";
 
-const BRAND_LETTERS = Array.from("D-CREATIVO");
-const SCRAMBLE_GLYPHS = "✦✱❖◇⚹+×/01DCRTVO";
+const BRAND_WORD = "D-CREATIVO";
 
 function clamp01(v: number): number {
   return v <= 0 ? 0 : v >= 1 ? 1 : v;
@@ -20,38 +17,61 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/**
+ * Cinematic blur-reveal: translateY + blur + opacity in, subtle lift + blur out.
+ * Only transform/opacity are animated, plus a short-lived blur filter that is
+ * cleared (`none`) whenever the element is fully visible or hidden.
+ */
+function applyReveal(
+  el: HTMLElement | null,
+  s: number,
+  inA: number,
+  inB: number,
+  outA: number,
+  outB: number,
+  dy = 44,
+  blurPx = 14
+) {
+  if (!el) return;
+  const tin = smoothstep(inA, inB, s);
+  const tout = smoothstep(outA, outB, s);
+  const o = tin * (1 - tout);
+  if (o < 0.004) {
+    el.style.opacity = "0";
+    el.style.visibility = "hidden";
+    return;
+  }
+  const blur = (1 - tin) * blurPx + tout * (blurPx * 0.7);
+  el.style.visibility = "visible";
+  el.style.opacity = o.toFixed(3);
+  el.style.transform = `translate3d(0, ${((1 - tin) * dy - tout * dy * 0.6).toFixed(1)}px, 0)`;
+  el.style.filter = blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : "none";
+}
+
 export default function HeroSection() {
-  const { isLoading, replayPreloader, triggerPageTransition } = usePreloader();
+  const { isLoading } = usePreloader();
   const { lang } = useLanguage();
-  const router = useRouter();
   const [hasRevealed, setHasRevealed] = useState(false);
 
-  // Scroll & mouse 3D depth refs (zero React re-renders per frame -> locked 60-120fps)
   const runwayRef = useRef<HTMLElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const scrollProgressRef = useRef(0);
-  const mouseParallaxRef = useRef({ x: 0, y: 0 });
-  const targetMouseRef = useRef({ x: 0, y: 0 });
-  const bulbOnRef = useRef(true); // Starts YELLOW (ON); click the lightbulb to toggle white/gray OFF!
+  const bulbOnRef = useRef(true);
 
-  // Direct DOM animation refs
   const brandWrapRef = useRef<HTMLDivElement | null>(null);
-  const letterRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const scrollCueRef = useRef<HTMLButtonElement | null>(null);
   const crosshairsRef = useRef<(HTMLSpanElement | null)[]>([]);
   const beamRef = useRef<HTMLDivElement | null>(null);
-  const leftLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const rightLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const act2BlockRef = useRef<HTMLDivElement | null>(null);
-  const ctaWrapRef = useRef<HTMLDivElement | null>(null);
-  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const introRefs = useRef<(HTMLElement | null)[]>([]);
+  const ideaRefs = useRef<(HTMLElement | null)[]>([]);
+  const leftCalloutRef = useRef<HTMLDivElement | null>(null);
+  const rightCalloutRef = useRef<HTMLDivElement | null>(null);
+  const letterRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const letterPos = useRef<{ x: number; y: number; k: number }[]>([]);
+  const blastOriginRef = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
-    const timer = setTimeout(
-      () => {
-        setHasRevealed(!isLoading);
-      },
-      isLoading ? 0 : 80
-    );
+    const timer = setTimeout(() => setHasRevealed(!isLoading), isLoading ? 0 : 80);
     return () => clearTimeout(timer);
   }, [isLoading]);
 
@@ -69,26 +89,10 @@ export default function HeroSection() {
     );
     if (runway) observer.observe(runway);
 
-    const onPointerMove = (e: PointerEvent) => {
-      const vw = window.innerWidth || 1;
-      const vh = window.innerHeight || 1;
-      targetMouseRef.current.x = (e.clientX / vw) * 2 - 1;
-      targetMouseRef.current.y = (e.clientY / vh) * 2 - 1;
-    };
-
-    const onPointerLeave = () => {
-      targetMouseRef.current.x = 0;
-      targetMouseRef.current.y = 0;
-    };
-
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
-    document.addEventListener("pointerleave", onPointerLeave, { passive: true });
-
     const tick = (now: number) => {
       rafId = requestAnimationFrame(tick);
       if (!isHeroActive) return;
 
-      // 1. Normalized scroll progress across sticky runway (0.0 -> 1.0)
       let rawScroll = 0;
       const el = runwayRef.current;
       if (el) {
@@ -96,188 +100,185 @@ export default function HeroSection() {
         const scrollable = Math.max(1, el.offsetHeight - window.innerHeight);
         rawScroll = clamp01(-rect.top / scrollable);
       }
-
       smoothScroll += (rawScroll - smoothScroll) * 0.14;
-      if (Math.abs(rawScroll - smoothScroll) < 0.0004) {
-        smoothScroll = rawScroll;
-      }
-      scrollProgressRef.current = smoothScroll;
+      if (Math.abs(rawScroll - smoothScroll) < 0.0004) smoothScroll = rawScroll;
+      const s = smoothScroll;
+      scrollProgressRef.current = s;
 
-      // 2. Smooth 3D mouse depth parallax with responsive spring inertia
-      const mp = mouseParallaxRef.current;
-      const tm = targetMouseRef.current;
-      mp.x += (tm.x - mp.x) * 0.075;
-      mp.y += (tm.y - mp.y) * 0.075;
-
-      const exitFade = 1 - smoothstep(0.68, 0.96, smoothScroll);
-
-      // 3. Architectural crosshair `+` reticle row (centered, zero parallax, gentle scroll spin)
-      for (let i = 0; i < 5; i++) {
-        const ch = crosshairsRef.current[i];
-        if (!ch) continue;
-        const rot = smoothScroll * (i % 2 === 0 ? 120 : -120);
-        const opacity = (0.42 - smoothScroll * 0.14) * exitFade;
-        ch.style.transform = `translate3d(0, 0, 0) rotate(${rot.toFixed(1)}deg)`;
-        ch.style.opacity = opacity.toFixed(3);
+      // Fixed stage: clean fade-out into the next section (Cierre 0.94 - 1.00)
+      const stage = stageRef.current;
+      if (stage) {
+        const stageOut = smoothstep(0.975, 0.999, s);
+        stage.style.opacity = (1 - stageOut).toFixed(3);
+        stage.style.visibility = rawScroll >= 0.999 && s >= 0.998 ? "hidden" : "visible";
       }
 
-      // 4. Act 1 Monumental D-CREATIVO smoothly dissolves straight into the real ASCII particle stream rising into the Thinker!
-      const wordMorph = smoothstep(0.01, 0.16, smoothScroll);
-      if (brandWrapRef.current) {
-        brandWrapRef.current.style.transform = `translate3d(0, 0, 0)`;
-        brandWrapRef.current.style.pointerEvents = wordMorph < 0.45 ? "auto" : "none";
+      // 1. Hero 0.00 - 0.14: D-CREATIVO fly-through (scale up + fade + blur)
+      const fly = smoothstep(0.0, 0.12, s);
+      const wrap = brandWrapRef.current;
+      if (wrap) {
+        wrap.style.transform = `translate3d(0, ${(-fly * 6).toFixed(2)}vh, 0) scale(${(1 + fly * fly * 3.2).toFixed(3)})`;
+        wrap.style.opacity = Math.max(0, 1 - fly * 1.08).toFixed(3);
+        wrap.style.filter = fly > 0.01 ? `blur(${(fly * 22).toFixed(1)}px)` : "none";
+        wrap.style.visibility = fly >= 0.995 ? "hidden" : "visible";
       }
-
-      const len = BRAND_LETTERS.length;
-      const centerIdx = (len - 1) * 0.5;
-      for (let i = 0; i < len; i++) {
-        const span = letterRefs.current[i];
-        if (!span) continue;
-
-        const distFromCenter = Math.abs(i - centerIdx) / centerIdx;
-        const localStart = 0.005 + distFromCenter * 0.03;
-        const localEnd = Math.min(0.18, localStart + 0.11);
-        const lt = smoothstep(localStart, localEnd, smoothScroll);
-        const opacity = Math.max(0, 1 - lt);
-
-        // Quick crisp handoff straight into the canvas pixel particles rising out of the exact same letter positions!
-        span.style.transform = `translate3d(0, ${(-lt * 10).toFixed(1)}px, 0)`;
-        span.style.opacity = opacity.toFixed(3);
-
-        if (lt > 0.08 && lt < 0.92) {
-          const gIdx = Math.abs(Math.floor(now * 0.025 + i * 5)) % SCRAMBLE_GLYPHS.length;
-          const nextChar = SCRAMBLE_GLYPHS[gIdx];
-          if (span.textContent !== nextChar) span.textContent = nextChar;
-        } else {
-          const orig = BRAND_LETTERS[i];
-          if (span.textContent !== orig) span.textContent = orig;
-        }
-      }
-
-      // 5. Scroll-to-explore cue fades out on first scroll
       if (scrollCueRef.current) {
-        const cueOut = smoothstep(0.0, 0.11, smoothScroll);
+        const cueOut = smoothstep(0.0, 0.04, s);
         scrollCueRef.current.style.opacity = (1 - cueOut).toFixed(3);
         scrollCueRef.current.style.transform = `translate3d(0, ${(cueOut * 22).toFixed(2)}px, 0)`;
         scrollCueRef.current.style.pointerEvents = cueOut < 0.6 ? "auto" : "none";
       }
 
-      // 6. Single-canvas unified Thinker — zero handoff, zero flicker, zero 1px shift!
+      // Crosshair reticle (existing design) — fades with the climax blast
+      const exitFade = 1 - smoothstep(0.9, 0.99, s);
+      for (let i = 0; i < 5; i++) {
+        const ch = crosshairsRef.current[i];
+        if (!ch) continue;
+        ch.style.transform = `translate3d(0, 0, 0) rotate(${(s * (i % 2 === 0 ? 120 : -120)).toFixed(1)}deg)`;
+        ch.style.opacity = ((0.42 - s * 0.14) * exitFade).toFixed(3);
+      }
 
-      // 7. Subtle centered vertical spotlight beam behind the Thinker (zero parallax, zero bulb glow)
+      // 2. Presentación 0.14 - 0.30
+      applyReveal(introRefs.current[0], s, 0.09, 0.15, 0.25, 0.29, 54, 16);
+      applyReveal(introRefs.current[1], s, 0.11, 0.17, 0.25, 0.29, 40, 12);
+      applyReveal(introRefs.current[2], s, 0.13, 0.19, 0.25, 0.29, 30, 10);
+
+      // 3. El Foco 0.30 - 0.50: "Todo empieza con una idea"
+      for (let i = 0; i < 5; i++) {
+        applyReveal(ideaRefs.current[i], s, 0.25 + i * 0.01, 0.31 + i * 0.01, 0.45, 0.49, 40, 14);
+      }
+
+      // 4. Giro de El Pensador 0.50 - 0.78: callouts laterales
+      applyReveal(leftCalloutRef.current, s, 0.5, 0.57, 0.69, 0.73, 36, 12);
+      applyReveal(rightCalloutRef.current, s, 0.52, 0.59, 0.69, 0.73, 36, 12);
       if (beamRef.current) {
-        const beamIn = smoothstep(0.24, 0.50, smoothScroll) * exitFade;
+        const beamIn = smoothstep(0.5, 0.6, s) * (1 - smoothstep(0.72, 0.8, s));
         beamRef.current.style.opacity = (beamIn * 0.55).toFixed(3);
         beamRef.current.style.transform = `translate3d(0, 0, 0) scaleX(${(0.78 + beamIn * 0.22).toFixed(3)})`;
       }
 
-      // 10. Act 2 Editorial Manifesto (enters 0.30 -> 0.50, holds through peak, slowly dissolves 0.68 -> 0.96)
-      const act2Vis = smoothstep(0.28, 0.38, smoothScroll) * exitFade;
-      if (act2BlockRef.current) {
-        act2BlockRef.current.style.opacity = act2Vis.toFixed(3);
-      }
-
-      // Smooth editorial clip-reveal on enter + physical shockwave push outward on bulb explosion exit!
-      const blastOut = smoothstep(0.64, 0.98, smoothScroll);
-      const blastEase = blastOut * blastOut;
-
-      for (let i = 0; i < 4; i++) {
-        const line = leftLineRefs.current[i];
-        if (!line) continue;
-        const start = 0.28 + i * 0.045;
-        const lt = smoothstep(start, start + 0.16, smoothScroll);
-        const eased = 1 - Math.pow(1 - lt, 3);
-        const enterY = (1 - eased) * 105;
-        const pushX = -blastEase * (58 + i * 16);
-        const pushY = blastEase * (18 + i * 10);
-        const pushRot = -blastEase * (1.2 + i * 0.45);
-        line.style.transform = `translate3d(${pushX.toFixed(1)}px, calc(${enterY.toFixed(1)}% + ${pushY.toFixed(1)}px), 0) rotate(${pushRot.toFixed(2)}deg)`;
-        line.style.opacity = Math.max(0, Math.min(1, eased * 1.15) * (1 - blastEase * 1.15)).toFixed(3);
-      }
-
-      for (let i = 0; i < 2; i++) {
-        const line = rightLineRefs.current[i];
-        if (!line) continue;
-        const start = 0.34 + i * 0.05;
-        const lt = smoothstep(start, start + 0.16, smoothScroll);
-        const eased = 1 - Math.pow(1 - lt, 3);
-        const enterY = (1 - eased) * 105;
-        const pushX = blastEase * (64 + i * 18);
-        const pushY = blastEase * (20 + i * 12);
-        const pushRot = blastEase * (1.4 + i * 0.5);
-        line.style.transform = `translate3d(${pushX.toFixed(1)}px, calc(${enterY.toFixed(1)}% + ${pushY.toFixed(1)}px), 0) rotate(${pushRot.toFixed(2)}deg)`;
-        line.style.opacity = Math.max(0, Math.min(1, eased * 1.15) * (1 - blastEase * 1.15)).toFixed(3);
-      }
-
-      if (ctaWrapRef.current) {
-        const ctaIn = smoothstep(0.44, 0.56, smoothScroll);
-        const ctaT = ctaIn * (1 - blastEase * 1.2);
-        const pushY = (1 - ctaIn) * 20 + blastEase * 44;
-        const pushX = blastEase * 32;
-        ctaWrapRef.current.style.opacity = Math.max(0, ctaT).toFixed(3);
-        ctaWrapRef.current.style.transform = `translate3d(${pushX.toFixed(1)}px, ${pushY.toFixed(1)}px, 0) scale(${(1 - blastEase * 0.08).toFixed(3)})`;
-        ctaWrapRef.current.style.pointerEvents = ctaT > 0.4 ? "auto" : "none";
-      }
-
-      // 11. Right-edge minimal scroll progress hairline
-      if (progressBarRef.current) {
-        progressBarRef.current.style.transform = `scaleY(${Math.max(0.06, smoothScroll).toFixed(3)})`;
+      // 5. Clímax 0.78 - 0.94 (+ salida en Cierre): "IMPULSA TU MARCA"
+      const letters = letterRefs.current;
+      const n = letters.length;
+      const reveal = smoothstep(0.77, 0.86, s);
+      const E = smoothstep(0.9, 0.995, s);
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const maxD = Math.hypot(vw, vh);
+      const ox = blastOriginRef.current.x || vw * 0.3;
+      const oy = blastOriginRef.current.y || vh * 0.3;
+      for (let i = 0; i < n; i++) {
+        const l = letters[i];
+        if (!l) continue;
+        const lt = clamp01(reveal * 1.7 - (i / Math.max(1, n)) * 0.7);
+        if (lt <= 0.003) {
+          l.style.opacity = "0";
+          continue;
+        }
+        const e = 1 - Math.pow(1 - lt, 3);
+        let tx = -(1 - e) * vw * 0.12;
+        let ty = 0;
+        let rot = 0;
+        let op = e;
+        let blur = (1 - e) * 12;
+        const pos = letterPos.current[i];
+        if (E > 0.001 && pos) {
+          const dx = pos.x - ox;
+          const dy = pos.y - oy;
+          const dist = Math.hypot(dx, dy) || 1;
+          const dn = Math.min(1, dist / maxD);
+          const le = clamp01((E - dn * 0.3) / (1 - dn * 0.3));
+          const ee = le * le;
+          const spd = 0.7 + pos.k * 0.9;
+          tx += (dx / dist) * ee * vw * 0.95 * spd;
+          ty += (dy / dist) * ee * vw * 0.95 * spd + ee * ee * vh * 0.35;
+          rot = (pos.k - 0.5) * 900 * ee;
+          op *= 1 - clamp01(le * 1.15);
+          blur += le * 8;
+        }
+        // Life: arrival glow (white-hot -> champagne), idle wave float, 3D tilt on entry
+        const glow = (1 - e) * 0.9 + (E > 0.001 ? clamp01(E * 6) * 0.6 : 0);
+        if (E <= 0.001) {
+          ty += Math.sin(now * 0.0016 + i * 0.55) * 4 * e;
+        }
+        l.style.textShadow =
+          glow > 0.02
+            ? `0 0 ${(glow * 34).toFixed(0)}px rgba(255,232,170,${(glow * 0.75).toFixed(2)})`
+            : "0 0 22px rgba(230,212,190,0.14)";
+        l.style.opacity = op.toFixed(3);
+        l.style.transform = `perspective(700px) translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotateY(${((1 - e) * -70).toFixed(1)}deg) rotate(${rot.toFixed(1)}deg) scale(${(1 + (1 - e) * 0.18).toFixed(3)})`;
+        l.style.filter = blur > 0.3 ? `blur(${blur.toFixed(1)}px)` : "none";
       }
     };
 
     rafId = requestAnimationFrame(tick);
-
     return () => {
       cancelAnimationFrame(rafId);
       observer.disconnect();
-      window.removeEventListener("pointermove", onPointerMove);
-      document.removeEventListener("pointerleave", onPointerLeave);
     };
   }, []);
 
-  const handleScrollToThinker = () => {
+  const es0 = lang === "es";
+  const sloganLines = es0 ? ["IMPULSA TU", "MARCA"] : ["POWER UP YOUR", "BRAND"];
+  const sloganKey = sloganLines.join("|");
+
+  useEffect(() => {
+    const measure = () => {
+      const ls = letterRefs.current;
+      const prev = ls.map((l) => (l ? l.style.transform : ""));
+      ls.forEach((l) => {
+        if (l) l.style.transform = "none";
+      });
+      letterPos.current = ls.map((l, i) => {
+        if (!l) return { x: 0, y: 0, k: 0.5 };
+        const r = l.getBoundingClientRect();
+        return {
+          x: r.left + r.width / 2,
+          y: r.top + r.height / 2,
+          k: ((i * 7919) % 97) / 97,
+        };
+      });
+      ls.forEach((l, i) => {
+        if (l) l.style.transform = prev[i];
+      });
+    };
+    const t = window.setTimeout(measure, 400);
+    window.addEventListener("resize", measure);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("resize", measure);
+    };
+  }, [sloganKey]);
+
+  const handleScrollDown = () => {
     const el = runwayRef.current;
     if (!el) return;
-    // Land squarely at the Thinker peak showcase (~54%)
-    const targetY = el.offsetTop + (el.offsetHeight - window.innerHeight) * 0.54;
+    const targetY = el.offsetTop + (el.offsetHeight - window.innerHeight) * 0.2;
     window.scrollTo({ top: targetY, behavior: "smooth" });
   };
 
-  const leftManifestoLines =
-    lang === "es"
-      ? [
-          { text: "SOMOS", accent: false, italic: false },
-          { text: "D-CREATIVO", accent: true, italic: false },
-          { text: "UNA AGENCIA DE MARKETING", accent: false, italic: false },
-          { text: "Y COMUNICACIÓN DIGITAL", accent: false, italic: true },
-        ]
-      : [
-          { text: "WE ARE", accent: false, italic: false },
-          { text: "D-CREATIVO", accent: true, italic: false },
-          { text: "A DIGITAL MARKETING", accent: false, italic: false },
-          { text: "& COMMUNICATION AGENCY", accent: false, italic: true },
-        ];
-
-  const rightManifestoLines =
-    lang === "es"
-      ? [
-          { text: "CREANDO EXPERIENCIAS", accent: false },
-          { text: "DIGITALES ÚNICAS", accent: true },
-        ]
-      : [
-          { text: "CRAFTING UNIQUE", accent: false },
-          { text: "DIGITAL EXPERIENCES", accent: true },
-        ];
+  const es = lang === "es";
+  const introTitle = es ? "Somos una agencia de marketing" : "We are a marketing agency";
+  const introSub = es
+    ? "Estrategia digital y producción audiovisual para marcas que quieren destacar."
+    : "Digital strategy and audiovisual production for brands that want to stand out.";
+  const ideaWords = es
+    ? ["Todo", "empieza", "con", "una", "idea"]
+    : ["Everything", "starts", "with", "an", "idea"];
+  const leftCallout = es ? "Dirección creativa" : "Creative direction";
+  const rightCallout = es ? "Producción audiovisual" : "Audiovisual production";
 
   return (
     <section
       ref={runwayRef}
       aria-label="Hero D-CREATIVO"
-      className="relative w-full h-[300svh] sm:h-[320svh] bg-[#141314] text-[#eeeeee] select-none"
+      className="relative w-full h-[1150vh] bg-[#141314] text-[#eeeeee] select-none"
     >
-      {/* Sticky full-viewport stage driven smoothly by scroll & deep 3D mouse parallax */}
-      <div className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#141314]">
-        {/* Subtle atmospheric vignette */}
+      {/* Fixed full-viewport stage (no sticky): driven by scroll through the tall runway */}
+      <div
+        ref={stageRef}
+        className="fixed inset-0 z-[5] h-[100svh] w-full overflow-hidden bg-[#141314] pointer-events-none"
+      >
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-[2]"
@@ -287,7 +288,6 @@ export default function HeroSection() {
           }}
         />
 
-        {/* Subtle vertical spotlight beam behind the Thinker */}
         <div
           ref={beamRef}
           aria-hidden="true"
@@ -298,7 +298,6 @@ export default function HeroSection() {
           }}
         />
 
-        {/* Architectural 5-point horizontal crosshair `+` reticle row */}
         <div
           aria-hidden="true"
           className={`pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-[8] flex items-center justify-between transition-opacity duration-1000 ${
@@ -322,18 +321,19 @@ export default function HeroSection() {
           ))}
         </div>
 
-        {/* Single unified zero-flicker Thinker canvas (floating particles -> formed Thinker -> bulb explosion) */}
+        {/* Unchanged particle engine: floating cloud -> foco -> El Pensador (spin) -> radial blast */}
         <div className="absolute inset-0 z-[12]">
           <HeroThinkerUnified
             scrollProgressRef={scrollProgressRef}
             bulbOnRef={bulbOnRef}
+            blastOriginRef={blastOriginRef}
             imageSrc="/Thinkerr.jpeg"
             cellSize={6.5}
             className="w-full h-full"
           />
         </div>
 
-        {/* Act 1: Monumental Edge-to-Edge D-CREATIVO Wordmark + Scroll Cue */}
+        {/* 1. Hero: monumental wordmark + scroll cue */}
         <div
           className={`absolute inset-x-0 bottom-0 z-[18] flex flex-col justify-end pointer-events-none transition-all duration-1000 ease-[cubic-bezier(0.16,1,0.3,1)] ${
             hasRevealed ? "opacity-100 translate-y-0" : "opacity-0 translate-y-10"
@@ -344,21 +344,14 @@ export default function HeroSection() {
             paddingBottom: "clamp(16px, 2.6vh, 30px)",
           }}
         >
-          {/* Prominent, unmistakable clean centered scroll cue directly above D-CREATIVO (zero badge/box) */}
           <div className="mb-6 sm:mb-8 flex items-center justify-center">
             <button
               ref={scrollCueRef}
               type="button"
-              onClick={handleScrollToThinker}
+              onClick={handleScrollDown}
               className="group flex flex-col items-center gap-2 bg-transparent border-0 p-0 font-mono text-xs sm:text-[15px] font-medium tracking-[0.3em] uppercase text-[#e6d4be] hover:text-white transition-colors cursor-pointer pointer-events-auto will-change-transform"
             >
-              <span>{lang === "es" ? "SCROLL PARA BAJAR" : "SCROLL DOWN"}</span>
-              <span
-                aria-hidden="true"
-                className="relative flex h-8 w-[1.5px] overflow-hidden bg-white/25"
-              >
-                <span className="absolute inset-x-0 top-0 h-4 bg-[#e6d4be] animate-hero-scroll-scan" />
-              </span>
+              <span>{es ? "SCROLL PARA BAJAR" : "SCROLL DOWN"}</span>
               <svg
                 viewBox="0 0 16 10"
                 className="h-2.5 w-4 stroke-[#e6d4be] fill-none stroke-[1.5] transition-transform duration-300 group-hover:translate-y-0.5"
@@ -369,24 +362,21 @@ export default function HeroSection() {
             </button>
           </div>
 
-          <div ref={brandWrapRef} className="w-full will-change-transform">
+          <div
+            ref={brandWrapRef}
+            className="w-full will-change-transform"
+            style={{ transformOrigin: "50% 100%" }}
+          >
             <h1
-              aria-label="D-CREATIVO"
+              aria-label={BRAND_WORD}
               className="w-full flex items-baseline justify-between font-sans font-bold uppercase text-[#f5f4f2] leading-[0.82] tracking-[-0.045em]"
-              style={{
-                fontSize: "clamp(38px, 13.6vw, 232px)",
-              }}
+              style={{ fontSize: "clamp(38px, 13.6vw, 232px)" }}
             >
-              {BRAND_LETTERS.map((char, idx) => (
+              {Array.from(BRAND_WORD).map((char, idx) => (
                 <span
                   key={`${char}-${idx}`}
-                  ref={(el) => {
-                    letterRefs.current[idx] = el;
-                  }}
                   aria-hidden="true"
-                  className={`inline-block will-change-transform ${
-                    char === "-" ? "text-[#e6d4be]" : "text-[#f5f4f2]"
-                  }`}
+                  className={`inline-block ${char === "-" ? "text-[#e6d4be]" : "text-[#f5f4f2]"}`}
                 >
                   {char}
                 </span>
@@ -395,107 +385,123 @@ export default function HeroSection() {
           </div>
         </div>
 
-        {/* Act 2: Editorial Manifesto + CTA — cleanly distributed top/bottom on mobile, flanking left/right on desktop */}
-        <div
-          ref={act2BlockRef}
-          className="absolute inset-x-0 top-0 bottom-0 z-[20] opacity-0 pointer-events-none flex flex-col justify-between md:justify-end pt-24 md:pt-0"
-          style={{
-            paddingLeft: "clamp(20px, 3vw, 48px)",
-            paddingRight: "clamp(20px, 3vw, 48px)",
-            paddingBottom: "clamp(20px, 4vh, 48px)",
-          }}
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-44 sm:h-48 -z-10"
-            style={{
-              background:
-                "linear-gradient(to top, rgba(20,19,20,0.92) 0%, rgba(20,19,20,0.4) 60%, transparent 100%)",
+        {/* 2. Presentación */}
+        <div className="absolute inset-0 z-[20] flex flex-col items-center justify-center text-center px-[6vw]">
+          <h2
+            ref={(el) => {
+              introRefs.current[0] = el;
             }}
-          />
-
-          <div className="flex flex-1 md:flex-none flex-col justify-between gap-6 md:flex-row md:items-end md:justify-between">
-            {/* Top on mobile / Bottom-left on desktop: Stacked Editorial Agency Manifesto */}
-            <div className="max-w-[480px] pointer-events-none">
-              <div className="flex flex-col space-y-0.5 sm:space-y-1">
-                {leftManifestoLines.map((line, i) => (
-                  <span key={line.text} className="block overflow-hidden py-[1px]">
-                    <span
-                      ref={(el) => {
-                        leftLineRefs.current[i] = el;
-                      }}
-                      className={`block will-change-transform uppercase leading-[1.06] tracking-[-0.025em] ${
-                        line.italic
-                          ? "font-sans italic font-light text-[23px] sm:text-[28px] lg:text-[33px] xl:text-[38px] text-[#e6d4be]"
-                          : line.accent
-                          ? "font-sans font-bold text-[30px] sm:text-[36px] lg:text-[42px] xl:text-[48px] text-[#e6d4be]"
-                          : "font-sans font-medium text-[23px] sm:text-[28px] lg:text-[33px] xl:text-[38px] text-[#f5f4f2]"
-                      }`}
-                    >
-                      {line.text}
-                    </span>
-                  </span>
-                ))}
-              </div>
-              {/* Desktop client logos beneath manifesto */}
-              <div className="hidden md:block mt-7 pointer-events-auto">
-                <ClientLogos className="max-w-[420px]" />
-              </div>
-            </div>
-
-            {/* Bottom on mobile / Bottom-right on desktop: Statement + ClientLogos (mobile) + CTA */}
-            <div className="flex flex-col items-start md:items-end md:text-right">
-              <div className="hidden md:flex flex-col space-y-0.5 sm:space-y-1 pointer-events-none">
-                {rightManifestoLines.map((line, i) => (
-                  <span key={line.text} className="block overflow-hidden py-[1px]">
-                    <span
-                      ref={(el) => {
-                        rightLineRefs.current[i] = el;
-                      }}
-                      className={`block will-change-transform font-sans italic uppercase leading-[1.06] tracking-[-0.02em] text-[19px] sm:text-[24px] lg:text-[29px] xl:text-[33px] ${
-                        line.accent ? "text-[#e6d4be] font-normal" : "text-[#f5f4f2] font-light"
-                      }`}
-                    >
-                      {line.text}
-                    </span>
-                  </span>
-                ))}
-              </div>
-
-              {/* Mobile client logos cleanly above CTA with breathing room */}
-              <div className="md:hidden mb-4 w-full pointer-events-auto">
-                <ClientLogos className="max-w-[340px]" />
-              </div>
-
-              <div
-                ref={ctaWrapRef}
-                className="mt-0 sm:mt-6 opacity-0 pointer-events-none will-change-transform"
-              >
-                <InteractiveCtaButton
-                  text={lang === "es" ? "AGENDA UNA CITA" : "BOOK A CALL"}
-                  className="[&>span:first-child]:w-[210px] [&>span:first-child]:justify-center sm:[&>span:first-child]:w-[240px]"
-                  onClick={() =>
-                    triggerPageTransition(() => {
-                      replayPreloader();
-                      router.push("/contacto");
-                    })
-                  }
-                />
-              </div>
-            </div>
+            className="font-sans font-bold text-[#f5f4f2] opacity-0 will-change-transform"
+            style={{
+              fontSize: "clamp(2.3rem, 6.6vw, 7rem)",
+              lineHeight: 1.02,
+              letterSpacing: "-0.04em",
+              maxWidth: "16ch",
+            }}
+          >
+            {introTitle}
+          </h2>
+          <p
+            ref={(el) => {
+              introRefs.current[1] = el;
+            }}
+            className="mt-6 sm:mt-8 max-w-[40rem] font-sans font-normal text-[#eeeeee]/70 opacity-0 will-change-transform"
+            style={{ fontSize: "clamp(0.95rem, 1.35vw, 1.3rem)", lineHeight: 1.5 }}
+          >
+            {introSub}
+          </p>
+          <div
+            ref={(el) => {
+              introRefs.current[2] = el;
+            }}
+            className="mt-10 sm:mt-14 w-full flex justify-center opacity-0 will-change-transform"
+          >
+            <ClientLogos className="max-w-[420px]" />
           </div>
         </div>
 
-        {/* Minimal right-edge 90° scroll progress rail */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none hidden sm:block absolute right-3 top-1/2 -translate-y-1/2 z-[19] h-20 w-[2px] bg-white/10 overflow-hidden"
-        >
+        {/* 3. El Foco */}
+        <div className="absolute inset-0 z-[20] flex items-end md:items-center justify-start px-[6vw] pb-[10vh] md:pb-0">
           <div
-            ref={progressBarRef}
-            className="h-full w-full origin-top bg-[#e6d4be] will-change-transform"
-            style={{ transform: "scaleY(0.06)" }}
-          />
+            className="flex flex-wrap font-sans font-bold text-[#f5f4f2]"
+            style={{
+              maxWidth: "min(88vw, 40rem)",
+              columnGap: "0.28em",
+              fontSize: "clamp(2.2rem, 5.8vw, 6.2rem)",
+              lineHeight: 1.02,
+              letterSpacing: "-0.04em",
+            }}
+          >
+            {ideaWords.map((word, i) => (
+              <span
+                key={word + i}
+                ref={(el) => {
+                  ideaRefs.current[i] = el;
+                }}
+                className={`inline-block opacity-0 will-change-transform ${
+                  i === ideaWords.length - 1 ? "text-[#e6d4be]" : ""
+                }`}
+              >
+                {word}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* 4. Callouts laterales mientras gira El Pensador */}
+        <div
+          ref={leftCalloutRef}
+          className="absolute z-[20] left-[5vw] top-[13%] md:top-1/2 md:-mt-[3.2vw] md:left-[3.5vw] w-[40vw] md:w-[21vw] text-left font-sans font-bold text-[#f5f4f2] opacity-0 will-change-transform"
+          style={{ fontSize: "clamp(1.5rem, 3.1vw, 3.6rem)", lineHeight: 1.04, letterSpacing: "-0.035em" }}
+        >
+          {leftCallout}
+        </div>
+        <div
+          ref={rightCalloutRef}
+          className="absolute z-[20] right-[5vw] bottom-[9%] md:bottom-auto md:top-1/2 md:-mt-[3.2vw] md:right-[3.5vw] w-[44vw] md:w-[24vw] text-right font-sans font-bold text-[#e6d4be] opacity-0 will-change-transform"
+          style={{ fontSize: "clamp(1.5rem, 3.1vw, 3.6rem)", lineHeight: 1.04, letterSpacing: "-0.035em" }}
+        >
+          {rightCallout}
+        </div>
+
+        {/* 5. Clímax: the slogan emerges from the Thinker's vacated space, then the wave blasts it */}
+        <div
+          aria-label={sloganLines.join(" ")}
+          className="absolute z-[22] inset-x-0 top-[6%] md:top-1/2 md:-translate-y-1/2 md:left-[48vw] md:right-[2vw] md:inset-x-auto px-[4vw] md:px-0 text-center md:text-left pointer-events-none"
+        >
+          {(() => {
+            let idx = 0;
+            return sloganLines.map((line, li) => (
+              <div
+                key={line}
+                aria-hidden="true"
+                className={`font-sans font-bold uppercase whitespace-nowrap ${
+                  li === 0 ? "text-[#f5f4f2]" : "text-[#e6d4be]"
+                }`}
+                style={{
+                  fontSize:
+                    li === 0 ? "clamp(2.2rem, min(11.5vw, 7.4vw + 1vh), 9rem)" : "clamp(3rem, min(17vw, 11vw + 1vh), 14rem)",
+                  lineHeight: 0.9,
+                  letterSpacing: "-0.045em",
+                }}
+              >
+                {Array.from(line).map((ch) => {
+                  const i = idx++;
+                  return (
+                    <span
+                      key={i}
+                      ref={(el) => {
+                        letterRefs.current[i] = el;
+                      }}
+                      className="inline-block opacity-0 will-change-transform"
+                    >
+                      {ch === " " ? "\u00A0" : ch}
+                    </span>
+                  );
+                })}
+              </div>
+            ));
+          })()}
         </div>
       </div>
     </section>

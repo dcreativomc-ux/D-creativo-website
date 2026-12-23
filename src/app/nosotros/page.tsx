@@ -99,6 +99,9 @@ export default function NosotrosPage() {
   // Kinetic scroll-illuminated manifesto words
   const manifestoSectionRef = useRef<HTMLElement | null>(null);
   const manifestoWordRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  // Reversible scroll-linked clients strip reveal (appears scrolling down, retracts cleanly scrolling up!)
+  const clientsSectionRef = useRef<HTMLElement | null>(null);
+  const clientCardRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const manifestoText =
     lang === "es"
@@ -149,6 +152,25 @@ export default function NosotrosPage() {
           span.style.opacity = (0.18 + lit * 0.82).toFixed(3);
         }
       }
+
+      // 3. Reversible staggered scroll reveal on Selected Clients logos (down & up!)
+      const cliEl = clientsSectionRef.current;
+      if (cliEl) {
+        const rect = cliEl.getBoundingClientRect();
+        const vh = window.innerHeight || 1;
+        const raw = (vh * 0.92 - rect.top) / Math.max(1, vh * 0.45);
+        const progress = Math.max(0, Math.min(1, raw));
+        const total = clientCardRefs.current.length;
+        for (let i = 0; i < total; i++) {
+          const card = clientCardRefs.current[i];
+          if (!card) continue;
+          const start = (i / Math.max(1, total)) * 0.35;
+          const t = Math.max(0, Math.min(1, (progress - start) / 0.65));
+          const eased = 1 - Math.pow(1 - t, 3);
+          card.style.opacity = (0.08 + eased * 0.92).toFixed(3);
+          card.style.transform = `translate3d(0, ${((1 - eased) * 24).toFixed(1)}px, 0)`;
+        }
+      }
     };
 
     rafId = requestAnimationFrame(tick);
@@ -186,7 +208,7 @@ export default function NosotrosPage() {
           {/* Row 1: Giant "descubre" / "discover" + top-right editorial paragraph */}
           <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr] items-center gap-6 lg:gap-14">
             <div ref={topWordRef} className="will-change-transform">
-              <h1 className="font-sans text-[56px] sm:text-[92px] md:text-[112px] lg:text-[136px] xl:text-[152px] font-extralight tracking-[-0.045em] leading-[0.92] text-[#141314]">
+              <h1 className="font-sans text-[56px] sm:text-[92px] md:text-[112px] lg:text-[136px] xl:text-[152px] font-normal tracking-[-0.045em] leading-[0.92] text-[#141314]">
                 {lang === "es" ? "descubre" : "discover"}
               </h1>
             </div>
@@ -210,7 +232,7 @@ export default function NosotrosPage() {
               ref={bottomWordRef}
               className="order-1 lg:order-2 lg:text-right will-change-transform"
             >
-              <span className="block font-sans text-[52px] sm:text-[86px] md:text-[106px] lg:text-[128px] xl:text-[144px] font-extralight tracking-[-0.045em] leading-[0.92] text-[#141314]">
+              <span className="block font-sans text-[52px] sm:text-[86px] md:text-[106px] lg:text-[128px] xl:text-[144px] font-normal tracking-[-0.045em] leading-[0.92] text-[#141314]">
                 {lang === "es" ? "quiénes somos." : "who we are."}
               </span>
             </div>
@@ -243,7 +265,7 @@ export default function NosotrosPage() {
             paddingRight: "clamp(20px, 5vw, 80px)",
           }}
         >
-          <p className="font-sans text-[28px] sm:text-[42px] lg:text-[54px] font-light tracking-[-0.03em] leading-[1.18] text-[#141314]">
+          <p className="font-sans text-[28px] sm:text-[42px] lg:text-[54px] font-normal tracking-[-0.03em] leading-[1.18] text-[#141314]">
             {manifestoWords.map((word, idx) => (
               <span
                 key={`${word}-${idx}`}
@@ -268,7 +290,7 @@ export default function NosotrosPage() {
           }}
         >
           <div className="mb-10 flex items-end justify-between border-b border-black/10 pb-5">
-            <h2 className="font-sans text-2xl sm:text-4xl font-light tracking-[-0.03em] text-[#141314]">
+            <h2 className="font-sans text-2xl sm:text-4xl font-medium tracking-[-0.03em] text-[#141314]">
               {lang === "es" ? "Lo que dominamos" : "What we craft"}
             </h2>
             <span className="font-mono text-[10px] tracking-[0.2em] uppercase text-[#8b8a8b]">
@@ -293,7 +315,7 @@ export default function NosotrosPage() {
 
                     <div>
                       <h3
-                        className={`font-sans text-2xl sm:text-3xl lg:text-[38px] font-light tracking-[-0.025em] transition-transform duration-300 ease-out ${
+                        className={`font-sans text-2xl sm:text-3xl lg:text-[38px] font-normal tracking-[-0.025em] transition-transform duration-300 ease-out ${
                           isOpen ? "translate-x-2 text-[#141314]" : "text-[#141314]/80 group-hover:translate-x-2"
                         }`}
                       >
@@ -309,7 +331,7 @@ export default function NosotrosPage() {
                         <div className="overflow-hidden">
                           <div className="grid grid-cols-1 sm:grid-cols-[1fr_180px] items-center gap-6 pb-1">
                             <div>
-                              <p className="max-w-xl font-sans text-sm sm:text-base font-light leading-[1.7] text-[#525152]">
+                              <p className="max-w-xl font-sans text-sm sm:text-base font-normal leading-[1.7] text-[#525152]">
                                 {item.summary[lang]}
                               </p>
                               <button
@@ -353,8 +375,9 @@ export default function NosotrosPage() {
           </div>
         </section>
 
-        {/* 3C. Interactive Prismatic Selected Clients Strip */}
+        {/* 3C. Selected Clients Strip (clean monochrome architectural reveal — ZERO rainbow tint!) */}
         <section
+          ref={clientsSectionRef}
           className="mx-auto max-w-[1260px] py-16 sm:py-24"
           style={{
             paddingLeft: "clamp(20px, 5vw, 80px)",
@@ -371,36 +394,37 @@ export default function NosotrosPage() {
               return (
                 <button
                   key={client.src}
+                  ref={(el) => {
+                    clientCardRefs.current[idx] = el;
+                  }}
                   type="button"
                   onMouseEnter={() => setActiveClientIdx(idx)}
                   onMouseLeave={() => setActiveClientIdx(null)}
                   onClick={() =>
                     setActiveClientIdx((prev) => (prev === idx ? null : idx))
                   }
-                  className={`group relative flex h-20 items-center justify-center overflow-hidden rounded-none border px-5 transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
+                  className={`group relative flex h-20 items-center justify-center overflow-hidden rounded-none border px-5 will-change-transform transition-colors duration-300 cursor-pointer ${
                     isLit
-                      ? "-translate-y-1.5 border-transparent bg-white/60 backdrop-blur-md shadow-[0_14px_34px_rgba(20,19,20,0.12)]"
-                      : "border-black/10 bg-[#faf9f7]"
+                      ? "border-[#141314] bg-[#141314]"
+                      : "border-black/12 bg-transparent hover:border-[#141314]"
                   }`}
                 >
-                  {/* Prismatic Crystal Dispersion Sweep */}
+                  {/* Clean architectural monochrome curtain fill on hover (preserves official logo integrity!) */}
                   <span
                     aria-hidden="true"
-                    className={`pointer-events-none absolute inset-0 transition-opacity duration-350 ${
-                      isLit ? "opacity-90" : "opacity-0"
+                    className={`pointer-events-none absolute inset-0 origin-bottom bg-[#141314] transition-transform duration-350 ease-[cubic-bezier(0.76,0,0.24,1)] ${
+                      isLit ? "scale-y-100" : "scale-y-0"
                     }`}
-                    style={{
-                      backgroundImage:
-                        "linear-gradient(125deg, rgba(126,232,255,0.28) 12%, rgba(198,158,255,0.3) 38%, rgba(255,168,216,0.28) 64%, rgba(230,212,190,0.38) 88%)",
-                    }}
                   />
                   <Image
                     src={client.src}
                     alt={client.alt}
                     width={120}
                     height={36}
-                    className={`relative z-10 h-7 w-auto object-contain brightness-0 transition-all duration-350 ${
-                      isLit ? "opacity-100 scale-110" : "opacity-55"
+                    className={`relative z-10 h-7 w-auto object-contain transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      isLit
+                        ? "brightness-0 invert opacity-100 scale-105"
+                        : "brightness-0 opacity-60"
                     }`}
                   />
                 </button>
@@ -422,18 +446,18 @@ export default function NosotrosPage() {
               <p className="mb-4 font-mono text-[11px] tracking-[0.22em] uppercase text-[#8b8a8b]">
                 {lang === "es" ? "SIGUIENTE PASO" : "NEXT STEP"}
               </p>
-              <h2 className="font-sans text-4xl sm:text-6xl lg:text-[68px] font-extralight tracking-[-0.04em] leading-[1.02] text-[#141314]">
+              <h2 className="font-sans text-4xl sm:text-6xl lg:text-[68px] font-normal tracking-[-0.04em] leading-[1.02] text-[#141314]">
                 {lang === "es" ? (
                   <>
                     Construyamos algo
                     <br />
-                    <span className="italic font-light">imposible de ignorar.</span>
+                    <span className="italic font-normal">imposible de ignorar.</span>
                   </>
                 ) : (
                   <>
                     Let&apos;s build something
                     <br />
-                    <span className="italic font-light">impossible to ignore.</span>
+                    <span className="italic font-normal">impossible to ignore.</span>
                   </>
                 )}
               </h2>

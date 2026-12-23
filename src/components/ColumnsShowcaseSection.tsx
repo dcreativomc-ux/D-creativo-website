@@ -124,7 +124,14 @@ export default function ColumnsShowcaseSection() {
       const vh = window.innerHeight || 800;
       const rect = section.getBoundingClientRect();
 
-      // Normalized scroll offset around center [-1..1] for subtle 3D depth parallax
+      // Scroll-linked convergence entrance (just like PerspectiveGallery!):
+      // 0 when section enters from the bottom -> 1 when nicely centered in viewport
+      const rawScroll = (vh * 1.02 - rect.top) / Math.max(1, vh * 0.88);
+      const clampedScroll = Math.max(0, Math.min(1, rawScroll));
+      const easedScroll = 1 - Math.pow(1 - clampedScroll, 2.4);
+      const inv = 1 - easedScroll;
+
+      // Normalized scroll offset around center [-1..1] for subtle ambient parallax once settled
       const centerOffset = (rect.top + rect.height * 0.5 - vh * 0.5) / Math.max(1, vh);
       const clampedCenter = Math.max(-1.2, Math.min(1.2, centerOffset));
       const timeSec = now * 0.0012;
@@ -139,13 +146,21 @@ export default function ColumnsShowcaseSection() {
         htCur.ry += (htTarget.ry - htCur.ry) * 0.14;
         htCur.lift += (htTarget.lift - htCur.lift) * 0.14;
 
-        // Subtle 3D perspective angle per column (matching PerspectiveGallery!)
-        const colBias = i < 3 ? (i - 1) * -4.2 : i === 3 ? 3.5 : -3.5;
-        const parallaxY = clampedCenter * (i < 3 ? -12 : 12);
-        const floatY = Math.sin(timeSec * 1.4 + i * 1.25) * 3.2;
-        const scale = 1 + htCur.lift * 0.045;
+        // Horizontal spread bias from row center (cards gather smoothly together as you scroll!)
+        const rowSpreadDir = i < 3 ? i - 1 : i === 3 ? -0.6 : 0.6;
+        const spreadX = rowSpreadDir * inv * 135;
+        const dropY = inv * (72 + Math.abs(rowSpreadDir) * 34);
+        const fanRotY = rowSpreadDir * inv * -18;
+        const fanRotZ = rowSpreadDir * inv * 4.5;
 
-        card.style.transform = `perspective(1350px) translate3d(0, ${(parallaxY + floatY - htCur.lift * 10).toFixed(2)}px, ${(htCur.lift * 32).toFixed(1)}px) rotateX(${(htCur.rx + clampedCenter * -2.2).toFixed(2)}deg) rotateY(${(colBias + htCur.ry).toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+        // Subtle 3D perspective angle per column once gathered (matching PerspectiveGallery!)
+        const colBias = i < 3 ? (i - 1) * -3.2 : i === 3 ? 2.6 : -2.6;
+        const parallaxY = clampedCenter * (i < 3 ? -8 : 8);
+        const floatY = Math.sin(timeSec * 1.4 + i * 1.25) * 2.5 * easedScroll;
+        const scale = (0.86 + easedScroll * 0.14) * (1 + htCur.lift * 0.025);
+
+        card.style.transform = `perspective(1350px) translate3d(${spreadX.toFixed(1)}px, ${(dropY + parallaxY + floatY - htCur.lift * 8).toFixed(2)}px, ${(htCur.lift * 24 - inv * 90).toFixed(1)}px) rotateX(${(htCur.rx + clampedCenter * -1.6).toFixed(2)}deg) rotateY(${(colBias + fanRotY + htCur.ry).toFixed(2)}deg) rotateZ(${fanRotZ.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+        card.style.opacity = (0.28 + easedScroll * 0.72).toFixed(3);
         card.style.zIndex = htCur.lift > 0.15 ? "35" : String(10 + i);
       }
     };
@@ -163,8 +178,8 @@ export default function ColumnsShowcaseSection() {
     const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
     const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
     hoverTiltTargetRef.current[idx] = {
-      rx: -ny * 15,
-      ry: nx * 16,
+      rx: -ny * 10,
+      ry: nx * 11,
       lift: 1,
     };
     e.currentTarget.style.setProperty("--glare-x", `${((nx + 0.5) * 100).toFixed(1)}%`);
@@ -206,7 +221,7 @@ export default function ColumnsShowcaseSection() {
             navigateToService(service.id);
           }
         }}
-        className={`relative w-[clamp(250px,25.5vw,350px)] h-[clamp(245px,34vh,330px)] overflow-hidden bg-[#141314] cursor-pointer outline-none select-none will-change-transform transition-shadow duration-300 ${
+        className={`relative w-[clamp(290px,28vw,420px)] h-[clamp(285px,38vh,395px)] overflow-hidden bg-[#141314] cursor-pointer outline-none select-none will-change-transform transition-shadow duration-300 ${
           isHovered
             ? "shadow-[0_34px_70px_rgba(0,0,0,0.42)]"
             : "shadow-[0_22px_48px_rgba(0,0,0,0.24)]"
@@ -296,17 +311,17 @@ export default function ColumnsShowcaseSection() {
     >
       {/* Clean Editorial Heading */}
       <div className="relative z-20 mb-10 lg:mb-14 select-none">
-        <h2 className="font-[family-name:var(--font-dm-serif-display)] text-4xl sm:text-5xl xl:text-[56px] font-normal tracking-[-0.025em] text-[#141314] leading-[0.98] uppercase">
+        <h2 className="font-sans text-4xl sm:text-5xl xl:text-[56px] font-bold tracking-[-0.035em] text-[#141314] leading-[0.96] uppercase">
           {lang === "es" ? "Nuestros servicios." : "Our services."}
         </h2>
       </div>
 
-      {/* Desktop: All 5 Full-Bleed 3D Photo Cards visible immediately (3 top + 2 bottom centered) */}
-      <div className="hidden lg:flex relative z-10 flex-col items-center justify-center gap-[clamp(18px,2.4vh,28px)]">
-        <div className="flex items-center justify-center gap-[clamp(18px,2.2vw,30px)]">
+      {/* Desktop: All 5 Full-Bleed 3D Photo Cards with generous spacing so hover tilt never touches neighbors */}
+      <div className="hidden lg:flex relative z-10 flex-col items-center justify-center gap-[clamp(26px,3.2vh,40px)]">
+        <div className="flex items-center justify-center gap-[clamp(30px,3.2vw,52px)]">
           {topRow.map((service, i) => renderDesktopCard(service, i))}
         </div>
-        <div className="flex items-center justify-center gap-[clamp(18px,2.2vw,30px)]">
+        <div className="flex items-center justify-center gap-[clamp(30px,3.2vw,52px)]">
           {bottomRow.map((service, i) => renderDesktopCard(service, i + 3))}
         </div>
       </div>

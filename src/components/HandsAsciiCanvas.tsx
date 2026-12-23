@@ -238,7 +238,7 @@ export default function HandsAsciiCanvas({
 
         if (needsRedraw && cachedPoints.length > 0) {
           ctx.clearRect(0, 0, targetWidth, targetHeight);
-          ctx.font = `600 ${currentCellSize}px var(--font-geist-mono), monospace`;
+          ctx.font = `500 ${currentCellSize}px var(--font-dm-mono), monospace`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
 

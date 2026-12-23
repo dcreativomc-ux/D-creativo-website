@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUpRight, Maximize2, X } from "lucide-react";
@@ -78,7 +79,7 @@ export default function PortfolioProjectModal({
     };
   }, [renderedProject, lightboxIdx, onClose]);
 
-  if (!renderedProject) return null;
+  if (!renderedProject || typeof document === "undefined") return null;
 
   const galleryItems = renderedProject.slides.map((s) => ({
     title: s.title,
@@ -97,7 +98,7 @@ export default function PortfolioProjectModal({
     detailsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  return (
+  return createPortal(
     <>
       <div
         role="dialog"
@@ -293,6 +294,7 @@ export default function PortfolioProjectModal({
           onClose={() => setLightboxIdx(null)}
         />
       )}
-    </>
+    </>,
+    document.body
   );
 }

@@ -178,7 +178,11 @@ function createThinkerAtlasCanvas(): HTMLCanvasElement {
   ctx.fillStyle = "#ffffff";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `700 ${Math.round(ATLAS_CELL * 0.78)}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, sans-serif`;
+  const monoFamily =
+    typeof document !== "undefined"
+      ? getComputedStyle(document.documentElement).getPropertyValue("--font-dm-mono").trim() || "monospace"
+      : "monospace";
+  ctx.font = `500 ${Math.round(ATLAS_CELL * 0.78)}px ${monoFamily}, monospace`;
 
   for (let i = 0; i < THINKER_RAMP.length; i++) {
     const ch = THINKER_RAMP[i];

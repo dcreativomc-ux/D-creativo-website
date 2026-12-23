@@ -148,7 +148,7 @@ export default function ProjectShowcaseModal({
                 <div className="p-6 sm:p-8 flex flex-col justify-between gap-7 bg-[#f4f3ef]/45">
                   <div className="space-y-6">
                     <div>
-                      <h3 className="font-[family-name:var(--font-dm-serif-display)] text-3xl sm:text-4xl font-normal tracking-[-0.02em] leading-[1.05] text-[#141314] uppercase">
+                      <h3 className="font-sans text-3xl sm:text-4xl font-bold tracking-[-0.03em] leading-[1.04] text-[#141314] uppercase">
                         {current.title}
                       </h3>
                       <p className="mt-3 font-sans text-sm sm:text-base text-[#3a393a] leading-relaxed">

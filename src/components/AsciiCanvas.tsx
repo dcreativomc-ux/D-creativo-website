@@ -12,9 +12,11 @@ interface AsciiCanvasProps {
   alignCenter?: boolean;
   /** Optional scroll progress (0..1) from HeroSection to coordinate bulb warm glow & spark cleanup */
   scrollProgressRef?: React.MutableRefObject<number>;
+  /** Optional smoothed mouse parallax (-1..1) synchronized with the Hero 3D plane */
+  parallaxRef?: React.MutableRefObject<{ x: number; y: number }>;
   /** Optional ref updated with exact bulb center & radius in container px for ambient light halo & explosion */
   bulbAnchorRef?: React.MutableRefObject<{ cx: number; cy: number; r: number }>;
-  /** Optional ref synced with whether the user toggled the Edison bulb ON/OFF by clicking it */
+  /** Shared ref toggled ON/OFF when the user clicks the Edison lightbulb */
   bulbOnRef?: React.MutableRefObject<boolean>;
 }
 
@@ -67,9 +69,8 @@ interface BulbSpark {
   vx: number;
   vy: number;
   char: string;
-  heat: number; // 1.0 (hot) -> 0.0 (cooled out)
+  heat: number; // 1.0 (hot yellow) -> 0.0 (cooled out)
   onFloor: boolean;
-  lit: boolean; // true = warm yellow/amber, false = unlit white/ivory
 }
 
 // Warm ivory and pure white form the interactive ASCII palette.
@@ -95,6 +96,7 @@ export default function AsciiCanvas({
   className = "",
   alignCenter = false,
   scrollProgressRef,
+  parallaxRef,
   bulbAnchorRef,
   bulbOnRef,
 }: AsciiCanvasProps) {
@@ -149,9 +151,7 @@ export default function AsciiCanvas({
     let appliedColorMode = colorModeRef.current;
     let hasPendingColorWave = false;
     let bulbGlowProgress = 0;
-    let isBulbOn = bulbOnRef ? bulbOnRef.current : true;
     let bulbBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0, centerX: 0, centerY: 0, radius: 0 };
-    let figureBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
 
     const img = new Image();
     img.src = imageSrc;
@@ -181,12 +181,12 @@ export default function AsciiCanvas({
     const computePoints = (targetWidth: number, targetHeight: number) => {
       if (!img.complete || img.naturalWidth === 0 || !offscreenCtx) return;
 
-      const topReserve = alignCenter ? Math.max(62, Math.min(78, targetHeight * 0.08)) : 8;
+      const topReserve = alignCenter ? Math.max(66, Math.min(82, targetHeight * 0.085)) : 8;
       const bottomReserve = alignCenter ? 0 : 8;
       const availableHeight = Math.max(100, targetHeight - topReserve - bottomReserve);
       const availableWidth = alignCenter
         ? targetWidth >= 1024
-          ? Math.min(targetWidth * 0.72, 1120)
+          ? Math.min(targetWidth * 0.72, 1180)
           : targetWidth >= 640
           ? Math.min(targetWidth * 0.94, 660)
           : targetWidth * 0.98
@@ -204,7 +204,6 @@ export default function AsciiCanvas({
       const destX = alignCenter
         ? (targetWidth - drawWidth) * 0.5
         : Math.max(0, (targetWidth - drawWidth) * 0.35);
-      // Anchor flush with the very bottom edge when centered in the Hero (ZERO bottom padding/gap!)
       const destY = alignCenter
         ? targetHeight - drawHeight
         : topReserve + (availableHeight - drawHeight) * 0.5;
@@ -309,30 +308,14 @@ export default function AsciiCanvas({
       }
 
       if (bulbMinX < Infinity) {
-        // Compute brightness-weighted centroid of the bulb glass dome (excluding lower metal socket)
-        let wSum = 0;
-        let wxSum = 0;
-        let wySum = 0;
-        for (let i = 0; i < points.length; i++) {
-          const pt = points[i];
-          if (pt.isBulb && pt.row / rows < 0.285 && pt.brightness > 0.22) {
-            const w = pt.brightness * pt.brightness;
-            wSum += w;
-            wxSum += pt.origX * w;
-            wySum += pt.origY * w;
-          }
-        }
-        const glassCx = wSum > 0 ? wxSum / wSum : (bulbMinX + bulbMaxX) * 0.5;
-        const glassCy = wSum > 0 ? wySum / wSum : (bulbMinY + bulbMaxY) * 0.5;
-
         bulbBounds = {
           minX: bulbMinX,
           maxX: bulbMaxX,
           minY: bulbMinY,
           maxY: bulbMaxY,
-          centerX: glassCx,
-          centerY: glassCy,
-          radius: Math.max(bulbMaxX - bulbMinX, bulbMaxY - bulbMinY) * 0.54,
+          centerX: (bulbMinX + bulbMaxX) * 0.5,
+          centerY: (bulbMinY + bulbMaxY) * 0.5,
+          radius: Math.max(bulbMaxX - bulbMinX, bulbMaxY - bulbMinY) * 0.56,
         };
         if (bulbAnchorRef) {
           bulbAnchorRef.current = {
@@ -341,22 +324,6 @@ export default function AsciiCanvas({
             r: bulbBounds.radius,
           };
         }
-      }
-
-      // Track overall Thinker bounding box so off-figure clicks start the ripple instantly
-      let fMinX = Infinity;
-      let fMaxX = -Infinity;
-      let fMinY = Infinity;
-      let fMaxY = -Infinity;
-      for (let i = 0; i < points.length; i++) {
-        const pt = points[i];
-        if (pt.origX < fMinX) fMinX = pt.origX;
-        if (pt.origX > fMaxX) fMaxX = pt.origX;
-        if (pt.origY < fMinY) fMinY = pt.origY;
-        if (pt.origY > fMaxY) fMaxY = pt.origY;
-      }
-      if (fMinX < Infinity) {
-        figureBounds = { minX: fMinX, maxX: fMaxX, minY: fMinY, maxY: fMaxY };
       }
 
       // Build fast O(1) collision grid for the Thinker's silhouette (head, shoulders, back)
@@ -394,70 +361,61 @@ export default function AsciiCanvas({
       mouseY = -1000;
     };
 
-    // Crisp, immediate fluid wave propagation (no lag when clicking far from Thinker)
+    // Slow and fluid wave propagation
     const triggerWaveAt = (clientX: number, clientY: number) => {
       const rect = container.getBoundingClientRect();
-      const pxOff = 0;
-      const pyOff = 0;
-      let clickX = clientX - rect.left - pxOff;
-      let clickY = clientY - rect.top - pyOff;
+      let clickX = clientX - rect.left;
+      let clickY = clientY - rect.top;
 
       clickX = Math.max(0, Math.min(rect.width, clickX));
       clickY = Math.max(0, Math.min(rect.height, clickY));
 
-      // Check if the user clicked directly on the Edison bulb to toggle it ON / OFF
+      // Check if user clicked on the Thinker's lightbulb -> toggle ON/OFF cleanly
       const clickedBulb =
         bulbBounds.radius > 0 &&
-        (Math.hypot(clickX - bulbBounds.centerX, clickY - bulbBounds.centerY) <= bulbBounds.radius * 1.18 ||
+        (Math.hypot(clickX - bulbBounds.centerX, clickY - bulbBounds.centerY) <= bulbBounds.radius * 1.25 ||
           (clickX >= bulbBounds.minX - 18 &&
             clickX <= bulbBounds.maxX + 18 &&
             clickY >= bulbBounds.minY - 24 &&
             clickY <= bulbBounds.maxY + 18));
 
-      if (clickedBulb) {
-        isBulbOn = !isBulbOn;
-        if (bulbOnRef) bulbOnRef.current = isBulbOn;
-      } else {
-        // Only change global ASCII palette when clicking outside the bulb switch
-        const nextColor = COLOR_PALETTE[(colorModeRef.current + 1) % COLOR_PALETTE.length];
-        togglePalette();
-
-        // Pre-advance radius to nearest point on the Thinker so far clicks hit immediately with zero lag
-        const clampedX = Math.max(figureBounds.minX, Math.min(figureBounds.maxX, clickX));
-        const clampedY = Math.max(figureBounds.minY, Math.min(figureBounds.maxY, clickY));
-        const minDistToFigure = Math.hypot(clickX - clampedX, clickY - clampedY);
-        const startRadius = Math.max(0, minDistToFigure - 18);
-        const maxR = Math.hypot(rect.width, rect.height) * 1.35;
-
-        activeWaves.push({
-          id: Date.now() + Math.random(),
-          x: clickX,
-          y: clickY,
-          radius: startRadius,
-          maxRadius: maxR,
-          speed: 17.5, // Fast, silky wave sweep
-          toColor: nextColor,
-        });
-        hasPendingColorWave = true;
+      if (clickedBulb && bulbOnRef) {
+        bulbOnRef.current = !bulbOnRef.current;
       }
 
+      const nextColor = COLOR_PALETTE[(colorModeRef.current + 1) % COLOR_PALETTE.length];
+      togglePalette();
+
+      const maxR = Math.hypot(rect.width, rect.height) * 1.35;
+
+      activeWaves.push({
+        id: Date.now() + Math.random(),
+        x: clickX,
+        y: clickY,
+        radius: 0,
+        maxRadius: maxR,
+        speed: 9.5, // Slow, fluid propagation (~570px/s)
+        toColor: nextColor,
+      });
+      hasPendingColorWave = true;
+
+      // Spawn generous cascading ASCII sparks when clicking the bulb (always cool cleanly, never stick)
       if (clickedBulb && cachedPoints.length > 0) {
-        const bulbPts = cachedPoints.filter((p) => p.isBulb && p.brightness > 0.18);
-        const spawnCount = Math.min(26, bulbPts.length);
+        const bulbPts = cachedPoints.filter((p) => p.isBulb && p.brightness > 0.16);
+        const spawnCount = Math.min(42, bulbPts.length);
         for (let s = 0; s < spawnCount; s++) {
-          if (activeSparks.length >= 90) activeSparks.shift();
+          if (activeSparks.length >= 110) activeSparks.shift();
           const src = bulbPts[Math.floor(Math.random() * bulbPts.length)];
           const angle = Math.atan2(src.origY - bulbBounds.centerY, src.origX - bulbBounds.centerX);
-          const speed = 0.7 + Math.random() * 1.4;
+          const speed = 1.4 + Math.random() * 2.2;
           activeSparks.push({
             x: src.origX,
             y: src.origY,
-            vx: Math.cos(angle) * speed + (Math.random() - 0.5) * 1.4,
-            vy: Math.sin(angle) * speed * 0.6 - Math.random() * 1.6,
+            vx: Math.cos(angle) * speed + (Math.random() - 0.5) * 1.9,
+            vy: Math.sin(angle) * speed * 0.45 - Math.random() * 1.4,
             char: src.baseChar || "*",
-            heat: 1.0,
+            heat: 0.96,
             onFloor: false,
-            lit: isBulbOn,
           });
         }
       }
@@ -512,17 +470,8 @@ export default function AsciiCanvas({
       }
 
       const spVal = scrollProgressRef ? scrollProgressRef.current : 0.55;
-      const isInteractiveNow = !scrollProgressRef || (spVal >= 0.38 && spVal <= 0.72);
-      if (isInteractiveNow) {
-        if (container.getAttribute("title") !== "Haz clic para expandir una onda de color") {
-          container.setAttribute("title", "Haz clic para expandir una onda de color");
-        }
-      } else if (container.hasAttribute("title")) {
-        container.removeAttribute("title");
-      }
-
       // Clear any residual sparks immediately when scrolling outside the Thinker showcase window!
-      if (scrollProgressRef && (spVal < 0.32 || spVal > 0.78)) {
+      if (scrollProgressRef && (spVal < 0.32 || spVal > 0.74)) {
         if (activeSparks.length > 0) activeSparks.length = 0;
         if (lastWidth > 0 && lastHeight > 0) {
           ctx.clearRect(0, 0, lastWidth, lastHeight);
@@ -556,7 +505,7 @@ export default function AsciiCanvas({
 
         if (cachedPoints.length > 0) {
           ctx.clearRect(0, 0, targetWidth, targetHeight);
-          ctx.font = `600 ${activeCellSize}px var(--font-geist-mono), monospace`;
+          ctx.font = `500 ${activeCellSize}px var(--font-dm-mono), monospace`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
 
@@ -614,37 +563,10 @@ export default function AsciiCanvas({
           const cycleTime = ((now - startTime) / 1000) % 6.0;
           const isWordActive = cycleTime < 3.4;
 
-          // Hover detection for the Edison bulb (foco)
-          let isHoveringBulb = false;
-          if (mouseX >= 0 && mouseY >= 0 && bulbBounds.radius > 0) {
-            const adjX = mouseX - pxOff;
-            const adjY = mouseY - pyOff;
-            const distToBulb = Math.hypot(adjX - bulbBounds.centerX, adjY - bulbBounds.centerY);
-            if (
-              distToBulb <= bulbBounds.radius ||
-              (adjX >= bulbBounds.minX - 16 &&
-                adjX <= bulbBounds.maxX + 16 &&
-                adjY >= bulbBounds.minY - 24 &&
-                adjY <= bulbBounds.maxY + 15)
-            ) {
-              isHoveringBulb = true;
-            }
-          }
-
-          // Coquette warm golden illumination as soon as the Thinker forms (only when bulb is turned ON!)
-          let formedBulbGlow = 0;
-          if (scrollProgressRef && isBulbOn) {
-            if (spVal >= 0.40 && spVal <= 0.72) {
-              const rampIn = Math.min(1, (spVal - 0.40) / 0.08);
-              const preExplodeBoost = spVal > 0.62 ? Math.min(0.25, ((spVal - 0.62) / 0.08) * 0.25) : 0;
-              const breathe = 0.80 + Math.sin(now * 0.0045) * 0.08;
-              formedBulbGlow = Math.min(1.0, rampIn * breathe + preExplodeBoost);
-            }
-          }
-
-          // Smooth warm glow transition (organic incandescent heating/cooling; off when bulb switched off)
-          const targetBulbGlow = isBulbOn ? Math.max(isHoveringBulb ? 1.0 : 0.0, formedBulbGlow) : 0.0;
-          bulbGlowProgress += (targetBulbGlow - bulbGlowProgress) * 0.12;
+          // Lightbulb stays OFF by default and cleanly toggles ON/OFF on click!
+          const isBulbToggledOn = bulbOnRef ? bulbOnRef.current : false;
+          const targetBulbGlow = isBulbToggledOn ? 1.0 : 0.0;
+          bulbGlowProgress += (targetBulbGlow - bulbGlowProgress) * 0.14;
 
           // 3. Render ASCII Points with Matrix stream & hover dynamics (100% original Thinker!)
           const numPoints = cachedPoints.length;
@@ -817,33 +739,27 @@ export default function AsciiCanvas({
           const sp = activeSparks[s];
 
           if (!sp.onFloor) {
-            sp.vy += 0.42; // Crisp gravity so sparks cascade down naturally
+            sp.vy += 0.38; // Heavier, more realistic gravity
             sp.vx *= 0.985;
             sp.x += sp.vx;
             sp.y += sp.vy;
-            sp.heat -= 0.014; // Strictly cool down every frame (never infinite!)
+            sp.heat -= 0.022; // Consistent brisk cooling so sparks NEVER stick or linger
 
-            // Check collision with the Thinker's head, shoulders, and back
+            // Check collision with the Thinker's head, shoulders, and back (never clamp heat up!)
             if (bodyGrid && gridMeta.cols > 0) {
               const col = Math.floor((sp.x - gridMeta.destX) / gridMeta.cell);
               const row = Math.floor((sp.y - gridMeta.destY) / gridMeta.cell);
-              if (col >= 2 && col < gridMeta.cols - 2 && row >= 0 && row < gridMeta.rows) {
+              if (col >= 1 && col < gridMeta.cols - 1 && row >= 0 && row < gridMeta.rows) {
                 if (bodyGrid[row * gridMeta.cols + col] === 1 && sp.vy > 0) {
-                  // Sample wider 2-cell slope so sparks roll cleanly OUT of concave neck/shoulder pockets!
-                  const leftSolid =
-                    (bodyGrid[row * gridMeta.cols + (col - 1)] === 1 ? 1 : 0) +
-                    (bodyGrid[row * gridMeta.cols + (col - 2)] === 1 ? 1 : 0);
-                  const rightSolid =
-                    (bodyGrid[row * gridMeta.cols + (col + 1)] === 1 ? 1 : 0) +
-                    (bodyGrid[row * gridMeta.cols + (col + 2)] === 1 ? 1 : 0);
+                  const leftSolid = bodyGrid[row * gridMeta.cols + (col - 1)] === 1 ? 1 : 0;
+                  const rightSolid = bodyGrid[row * gridMeta.cols + (col + 1)] === 1 ? 1 : 0;
                   const slideDir =
-                    leftSolid > rightSolid ? 1 : rightSolid > leftSolid ? -1 : sp.vx >= 0 ? 1 : -1;
+                    leftSolid > rightSolid ? 1 : rightSolid > leftSolid ? -1 : sp.x >= gridMeta.destX + gridMeta.cols * gridMeta.cell * 0.5 ? 1 : -1;
 
                   sp.y -= gridMeta.cell * 0.65;
-                  sp.vy = -Math.abs(sp.vy) * 0.26 - 0.55;
-                  sp.vx = sp.vx * 0.5 + slideDir * (1.25 + Math.random() * 1.1);
-                  // Strictly decrease heat on bounce (NEVER Math.max clamp upward!)
-                  sp.heat -= 0.04;
+                  sp.vy = -Math.abs(sp.vy) * 0.2;
+                  sp.vx = slideDir * (1.5 + Math.random() * 0.9);
+                  sp.heat -= 0.08; // Always cools on bounce -> impossible to get stuck on the back!
                 }
               }
             }
@@ -862,7 +778,7 @@ export default function AsciiCanvas({
             // Settle and cool down briskly on the floor
             sp.x += sp.vx;
             sp.vx *= 0.82;
-            sp.heat -= 0.028;
+            sp.heat -= 0.024;
           }
 
           if (sp.heat <= 0 || sp.y > targetHeight + 40 || sp.x < -40 || sp.x > targetWidth + 40) {
@@ -870,30 +786,20 @@ export default function AsciiCanvas({
             continue;
           }
 
-          // Color by remaining heat: warm yellow/amber when bulb is ON, cool ivory/white when bulb is OFF
+          // Color by remaining heat: bright yellow -> warm amber -> cooling ember
           let sr = 255;
-          let sg = 255;
-          let sb = 255;
-          if (sp.lit) {
-            sg = 238;
-            sb = 100;
-            if (sp.heat <= 0.35) {
-              const t = sp.heat / 0.35;
-              sr = Math.round(160 + t * 95);
-              sg = Math.round(55 + t * 110);
-              sb = Math.round(20 + t * 25);
-            } else if (sp.heat <= 0.7) {
-              const t = (sp.heat - 0.35) / 0.35;
-              sr = 255;
-              sg = Math.round(165 + t * 73);
-              sb = Math.round(45 + t * 55);
-            }
-          } else {
-            // Unlit glass/ivory shards matching active palette
-            const activeCol = COLOR_PALETTE[colorModeRef.current];
-            sr = activeCol.r;
-            sg = activeCol.g;
-            sb = activeCol.b;
+          let sg = 238;
+          let sb = 100;
+          if (sp.heat <= 0.35) {
+            const t = sp.heat / 0.35;
+            sr = Math.round(160 + t * 95);
+            sg = Math.round(55 + t * 110);
+            sb = Math.round(20 + t * 25);
+          } else if (sp.heat <= 0.7) {
+            const t = (sp.heat - 0.35) / 0.35;
+            sr = 255;
+            sg = Math.round(165 + t * 73);
+            sb = Math.round(45 + t * 55);
           }
 
           const sAlpha = Math.min(1, sp.heat * 2.4);
@@ -926,13 +832,14 @@ export default function AsciiCanvas({
       window.removeEventListener("mouseleave", handleMouseLeave);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [imageSrc, cellSize, isLoading, togglePalette, alignCenter, scrollProgressRef, bulbAnchorRef, bulbOnRef]);
+  }, [imageSrc, cellSize, isLoading, togglePalette, alignCenter, scrollProgressRef, parallaxRef, bulbAnchorRef, bulbOnRef]);
 
   return (
     <div
       ref={containerRef}
       className={`w-full h-full select-none pointer-events-auto cursor-pointer transition-opacity duration-700 ease-out ${isLoading ? "opacity-0" : "opacity-100"
         } ${className}`}
+      title="Haz clic para expandir una onda de color"
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
     </div>

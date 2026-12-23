@@ -101,10 +101,10 @@ export default function PortfolioDeckSection() {
         ref={sectionRef}
         data-light-section
         aria-label={lang === "es" ? "Portafolio seleccionado" : "Selected portfolio"}
-        className="relative z-10 w-full bg-transparent text-[#141314]"
+        className="relative z-10 w-full bg-white text-[#141314]"
         style={{ height: "340vh" }}
       >
-        <div className="sticky top-0 h-[100svh] w-full flex flex-col overflow-hidden bg-transparent">
+        <div className="sticky top-0 h-[100svh] w-full flex flex-col overflow-hidden bg-white">
           {/* Top Editorial Header Row */}
           <div
             className="relative z-20 flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between border-b border-black/10 pt-20 sm:pt-26 pb-3 sm:pb-4"

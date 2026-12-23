@@ -313,61 +313,67 @@ export default function FooterSection() {
             </form>
           </div>
 
-          {/* Right Column: Contact & Legal */}
-          <div className="flex w-full flex-col space-y-5 lg:col-start-3 lg:w-fit lg:justify-self-end lg:items-end lg:text-right">
-            {/* Emails & Phone */}
-            <div className="flex flex-col space-y-2 font-sans text-sm sm:text-base">
+          {/* Right Column: Bold Editorial Contact & Disruptive Socials */}
+          <div className="flex w-full flex-col space-y-6 lg:col-start-3 lg:w-fit lg:justify-self-end lg:items-end lg:text-right">
+            {/* Larger Contact Details */}
+            <div className="flex flex-col space-y-2.5 font-sans">
               <a
                 href="mailto:contact@dcreativo.mx"
-                className="inline-block text-[#ffffff] hover:text-[#e6d4be] underline underline-offset-4 decoration-white/40 hover:decoration-[#e6d4be] transition-colors duration-200"
+                className="group/mail inline-flex items-center gap-2 text-lg sm:text-2xl lg:text-[26px] font-light tracking-[-0.025em] text-[#ffffff] hover:text-[#e6d4be] transition-colors duration-200"
               >
-                contact@dcreativo.mx
+                <span className="border-b border-white/25 pb-0.5 transition-colors duration-200 group-hover/mail:border-[#e6d4be]">
+                  contact@dcreativo.mx
+                </span>
+                <span className="text-sm text-[#e6d4be] opacity-70 transition-transform duration-200 group-hover/mail:translate-x-0.5 group-hover/mail:-translate-y-0.5">
+                  ↗
+                </span>
               </a>
               <a
                 href="tel:+529581305305"
-                className="inline-block text-[#ffffff] hover:text-[#e6d4be] underline underline-offset-4 decoration-white/40 hover:decoration-[#e6d4be] transition-colors duration-200"
+                className="group/tel inline-flex items-center gap-2 lg:justify-end text-lg sm:text-xl lg:text-[22px] font-mono font-normal tracking-[0.04em] text-white/85 hover:text-[#e6d4be] transition-colors duration-200"
               >
-                +52 958 130 5305
+                <span>+52 958 130 5305</span>
               </a>
             </div>
 
-            <div className="flex flex-col items-start lg:items-end gap-4 pt-1 text-[#999999]">
-              <div className="flex items-center gap-5">
-                <a
-                  href="https://www.facebook.com/dcreativo.gerencia"
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label="Facebook"
-                  className="text-[#999999] transition-all duration-200 hover:scale-110 hover:text-[#e6d4be]"
-                >
-                  <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current" aria-hidden="true">
-                    <path d="M13.7 21v-8h2.7l.4-3h-3.1V8.1c0-.9.3-1.5 1.6-1.5h1.7V3.9c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.4V10H7.5v3h2.8v8h3.4Z" />
-                  </svg>
-                </a>
-                <a
-                  href="https://www.instagram.com/dcreativo.mx/"
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label="Instagram"
-                  className="text-[#999999] transition-all duration-200 hover:scale-110 hover:text-[#e6d4be]"
-                >
-                  <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current stroke-[1.8]" aria-hidden="true">
-                    <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
-                    <circle cx="12" cy="12" r="4" />
-                    <circle cx="17.5" cy="6.5" r="1" className="fill-current stroke-none" />
-                  </svg>
-                </a>
-                <a
-                  href="https://www.tiktok.com/@dcreativo.mx?is_from_webapp=1&sender_device=pc"
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label="TikTok"
-                  className="text-[#999999] transition-all duration-200 hover:scale-110 hover:text-[#e6d4be]"
-                >
-                  <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current" aria-hidden="true">
-                    <path d="M14.6 3c.4 2.2 1.7 3.6 3.9 3.8v3c-1.4 0-2.7-.4-3.9-1.2v6.5a5.3 5.3 0 1 1-4.5-5.2v3.1a2.3 2.3 0 1 0 1.5 2.2V3h3Z" />
-                  </svg>
-                </a>
+            <div className="flex flex-col items-start lg:items-end gap-5 pt-1 text-[#999999]">
+              {/* Disruptive Sharp 90° Architectural Social Rows */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                {[
+                  {
+                    label: "IG",
+                    name: "Instagram",
+                    href: "https://www.instagram.com/dcreativo.mx/",
+                  },
+                  {
+                    label: "FB",
+                    name: "Facebook",
+                    href: "https://www.facebook.com/dcreativo.gerencia",
+                  },
+                  {
+                    label: "TT",
+                    name: "TikTok",
+                    href: "https://www.tiktok.com/@dcreativo.mx?is_from_webapp=1&sender_device=pc",
+                  },
+                ].map((social) => (
+                  <a
+                    key={social.label}
+                    href={social.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={social.name}
+                    className="group/soc relative inline-flex items-center gap-2 overflow-hidden rounded-none border border-white/18 bg-[#191819] px-3.5 py-2 font-mono text-[11px] font-medium tracking-[0.18em] uppercase text-white/80 transition-colors duration-200 hover:border-[#e6d4be] hover:text-[#141314]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 origin-bottom scale-y-0 bg-[#e6d4be] transition-transform duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover/soc:scale-y-100"
+                    />
+                    <span className="relative z-10">{social.name}</span>
+                    <span className="relative z-10 text-[10px] transition-transform duration-200 group-hover/soc:translate-x-0.5 group-hover/soc:-translate-y-0.5">
+                      ↗
+                    </span>
+                  </a>
+                ))}
               </div>
               <button
                 type="button"
@@ -555,9 +561,9 @@ export default function FooterSection() {
       {/* Bottom interactive watermark */}
       <div className="relative z-0 w-full overflow-hidden pointer-events-none select-none text-center pt-6 sm:pt-8 pb-12 sm:pb-4">
         <h1
-          className="footer-wordmark pointer-events-auto cursor-crosshair text-[16.2vw] font-black tracking-[-0.05em] leading-[0.76] text-[#242426] uppercase"
+          className="footer-wordmark pointer-events-auto cursor-crosshair text-[16.2vw] font-bold tracking-[-0.055em] leading-[0.76] text-[#242426] uppercase"
           style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: "var(--font-dm-sans), sans-serif",
             textTransform: "none",
           }}
           aria-label="D-CREATIVO"

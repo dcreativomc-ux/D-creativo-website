@@ -162,7 +162,7 @@ export default function Header() {
       const nearFooter =
         document.documentElement.scrollHeight - (y + window.innerHeight) < 520;
 
-      // Support light sections embedded in dark pages (e.g. Portfolio section on Home)
+      // Support light sections embedded in dark pages (e.g. Services/Portfolio on Home)
       const lightSections = document.querySelectorAll("[data-light-section]");
       let overLightSection = false;
       for (let i = 0; i < lightSections.length; i++) {
@@ -295,6 +295,7 @@ export default function Header() {
                 <span className="relative block h-9 w-[190px] overflow-hidden">
                   <Image
                     src="/logo2.png"
+                    loading="eager"
                     alt="D-CREATIVO"
                     width={2048}
                     height={576}
@@ -335,27 +336,12 @@ export default function Header() {
 
           {/* Right: Language Toggle + Mobile Hamburger Menu OR Desktop CTA Button */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Minimal Flat ES / EN Toggle (crisp 90° corners, pure white active thumb) */}
+            {/* Complementary ES / EN Toggle (Active = Pill, Inactive = 90° Square morphs to Pill on hover) */}
             <div
               role="group"
               aria-label={lang === "es" ? "Selector de idioma" : "Language switcher"}
-              className={`relative grid grid-cols-2 w-[78px] h-[34px] items-center overflow-hidden border font-mono text-[11px] font-bold tracking-[0.12em] uppercase transition-colors duration-300 rounded-none ${
-                useLightBar
-                  ? "border-black/20 bg-transparent text-[#141314]"
-                  : "border-white/25 bg-transparent text-[#eeeeee]"
-              }`}
+              className="flex items-center gap-1"
             >
-              {/* Flat Sliding Thumb */}
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute top-0 bottom-0 left-0 w-1/2 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform rounded-none ${
-                  useLightBar ? "bg-[#141314]" : "bg-[#ffffff]"
-                }`}
-                style={{
-                  transform: lang === "es" ? "translate3d(0, 0, 0)" : "translate3d(100%, 0, 0)",
-                }}
-              />
-
               {(["es", "en"] as const).map((code) => {
                 const isActive = lang === code;
                 return (
@@ -368,14 +354,14 @@ export default function Header() {
                       }
                     }}
                     aria-pressed={isActive}
-                    className={`relative z-10 h-full leading-none transition-colors duration-200 cursor-pointer ${
+                    className={`h-[34px] w-[40px] font-mono text-[11px] font-bold tracking-[0.12em] uppercase cursor-pointer transition-[border-radius,background-color,color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                       isActive
                         ? useLightBar
-                          ? "text-[#ffffff]"
-                          : "text-[#141314]"
+                          ? "rounded-[17px] bg-[#141314] text-white border border-[#141314]"
+                          : "rounded-[17px] bg-white text-[#141314] border border-white"
                         : useLightBar
-                          ? "text-[#141314]/65 hover:text-[#141314]"
-                          : "text-white/65 hover:text-white"
+                          ? "rounded-none bg-white text-[#141314] border border-black/20 hover:rounded-[17px] hover:bg-[#141314] hover:text-white hover:border-[#141314]"
+                          : "rounded-none bg-[#1e1d1e] text-white border border-white/25 hover:rounded-[17px] hover:bg-white hover:text-[#141314] hover:border-white"
                     }`}
                   >
                     {code.toUpperCase()}
@@ -639,34 +625,38 @@ export default function Header() {
                 </div>
 
                 <div>
-                  <p className={`font-mono text-xs tracking-[0.18em] uppercase mb-2 ${isMenuLight ? "text-[#666566]" : "text-[#8b8a8b]"}`}>
+                  <p className={`font-mono text-xs tracking-[0.18em] uppercase mb-3 ${isMenuLight ? "text-[#666566]" : "text-[#8b8a8b]"}`}>
                     {lang === "es" ? "REDES SOCIALES" : "SOCIALS"}
                   </p>
-                  <div className={`flex flex-col space-y-1.5 font-sans text-base ${isMenuLight ? "text-[#3a393a]" : "text-[#c0bfc0]"}`}>
-                    <a
-                      href="https://www.instagram.com/dcreativo.mx/"
-                      target="_blank"
-                      rel="noreferrer"
-                      className={`transition-colors w-fit ${isMenuLight ? "hover:text-[#141314]" : "hover:text-[#e6d4be]"}`}
-                    >
-                      Instagram: @dcreativo.mx
-                    </a>
-                    <a
-                      href="https://www.facebook.com/dcreativo.gerencia"
-                      target="_blank"
-                      rel="noreferrer"
-                      className={`transition-colors w-fit ${isMenuLight ? "hover:text-[#141314]" : "hover:text-[#e6d4be]"}`}
-                    >
-                      Facebook: /dcreativo.gerencia
-                    </a>
-                    <a
-                      href="https://www.tiktok.com/@dcreativo.mx"
-                      target="_blank"
-                      rel="noreferrer"
-                      className={`transition-colors w-fit ${isMenuLight ? "hover:text-[#141314]" : "hover:text-[#e6d4be]"}`}
-                    >
-                      TikTok: @dcreativo.mx
-                    </a>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { name: "Instagram", href: "https://www.instagram.com/dcreativo.mx/" },
+                      { name: "Facebook", href: "https://www.facebook.com/dcreativo.gerencia" },
+                      { name: "TikTok", href: "https://www.tiktok.com/@dcreativo.mx" },
+                    ].map((soc) => (
+                      <a
+                        key={soc.name}
+                        href={soc.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`group/msoc relative inline-flex items-center gap-2 overflow-hidden rounded-none border px-3.5 py-2 font-mono text-[11px] font-medium tracking-[0.14em] uppercase transition-colors duration-200 ${
+                          isMenuLight
+                            ? "border-black/15 text-[#141314] hover:border-[#141314] hover:text-white"
+                            : "border-white/18 text-white/85 hover:border-[#e6d4be] hover:text-[#141314]"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute inset-0 origin-bottom scale-y-0 transition-transform duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover/msoc:scale-y-100 ${
+                            isMenuLight ? "bg-[#141314]" : "bg-[#e6d4be]"
+                          }`}
+                        />
+                        <span className="relative z-10">{soc.name}</span>
+                        <span className="relative z-10 text-[10px] transition-transform duration-200 group-hover/msoc:translate-x-0.5 group-hover/msoc:-translate-y-0.5">
+                          ↗
+                        </span>
+                      </a>
+                    ))}
                   </div>
                 </div>
               </div>

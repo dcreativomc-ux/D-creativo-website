@@ -20,25 +20,12 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>("es");
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem("dcreativo-lang");
-      if (saved === "es" || saved === "en") {
-        setLangState(saved);
-        document.documentElement.lang = saved;
-      }
-    } catch {
-      // Ignore storage errors
-    }
+    document.documentElement.lang = "es";
   }, []);
 
   const setLang = (next: Lang) => {
     setLangState(next);
     document.documentElement.lang = next;
-    try {
-      window.localStorage.setItem("dcreativo-lang", next);
-    } catch {
-      // Ignore storage errors
-    }
   };
 
   const toggleLang = () => setLang(lang === "es" ? "en" : "es");

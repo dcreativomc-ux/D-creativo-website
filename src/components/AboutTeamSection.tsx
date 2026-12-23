@@ -248,7 +248,7 @@ function HoloTeamCard({
             className="absolute inset-x-3 bottom-3.5 sm:bottom-4 text-center"
             style={{ transform: "translateZ(30px)" }}
           >
-            <p className="font-sans text-sm sm:text-base lg:text-[17px] font-light tracking-[-0.01em] leading-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.75)]">
+            <p className="font-sans text-sm sm:text-base lg:text-[17px] font-normal tracking-[-0.01em] leading-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.75)]">
               {member.name}
             </p>
           </div>
@@ -360,7 +360,7 @@ export default function AboutTeamSection() {
         className="relative z-20 block lg:hidden w-full bg-[#141314] text-[#eeeeee] px-5 sm:px-8 pt-24 pb-28"
       >
         <div className="mx-auto max-w-xl text-center">
-          <h2 className="font-sans text-[40px] sm:text-6xl font-extralight tracking-[-0.04em] leading-[1.03] text-[#ffffff]">
+          <h2 className="font-sans text-[40px] sm:text-6xl font-normal tracking-[-0.04em] leading-[1.03] text-[#ffffff]">
             <span
               className="mr-3 inline-flex items-center gap-1.5 align-middle"
               aria-hidden="true"
@@ -383,7 +383,7 @@ export default function AboutTeamSection() {
             )}
           </h2>
 
-          <p className="mx-auto mt-6 max-w-[360px] sm:max-w-[440px] font-sans text-[14px] sm:text-[15px] font-light leading-[1.75] text-[#c5c4c5]">
+          <p className="mx-auto mt-6 max-w-[360px] sm:max-w-[440px] font-sans text-[14px] sm:text-[15px] font-normal leading-[1.75] text-[#c5c4c5]">
             {lang === "es"
               ? "Nos enorgullece cada mente detrás de D-CREATIVO. Estrategia, dirección de arte, producción audiovisual y código trabajando en sintonía para crear marcas inolvidables."
               : "We take pride in our multidisciplinary studio. Strategy, art direction, film production, and creative engineering uniting to build unforgettable brands."}
@@ -450,7 +450,7 @@ export default function AboutTeamSection() {
                 ))}
               </div>
 
-              <h2 className="font-sans text-6xl xl:text-[74px] font-extralight tracking-[-0.04em] leading-[1.02] text-[#ffffff]">
+              <h2 className="font-sans text-6xl xl:text-[74px] font-normal tracking-[-0.04em] leading-[1.02] text-[#ffffff]">
                 {lang === "es" ? (
                   <>
                     Un equipo
@@ -466,7 +466,7 @@ export default function AboutTeamSection() {
                 )}
               </h2>
 
-              <p className="mt-6 max-w-[390px] font-sans text-[15px] font-light leading-[1.7] text-[#a6a5a6]">
+              <p className="mt-6 max-w-[390px] font-sans text-[15px] font-normal leading-[1.7] text-[#a6a5a6]">
                 {lang === "es"
                   ? "Nos enorgullece cada mente detrás de D-CREATIVO. Estrategia, dirección de arte, producción audiovisual y código trabajando en sintonía para crear marcas inolvidables."
                   : "We take pride in our multidisciplinary studio. Strategy, art direction, film production, and creative engineering uniting to build unforgettable brands."}

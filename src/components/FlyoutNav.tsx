@@ -111,7 +111,7 @@ export default function FlyoutNav({ isOpen, onClose }: FlyoutNavProps) {
                 <span className="font-mono text-xs md:text-sm text-[#e6d4be]">
                   {item.num}
                 </span>
-                <span className="text-3xl md:text-6xl font-light tracking-tight group-hover:translate-x-3 group-hover:text-[#e6d4be] transition-all duration-300">
+                <span className="text-3xl md:text-6xl font-normal tracking-tight group-hover:translate-x-3 group-hover:text-[#e6d4be] transition-all duration-300">
                   {item.label}
                 </span>
               </div>

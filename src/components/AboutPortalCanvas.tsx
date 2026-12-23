@@ -617,9 +617,13 @@ function paintHeroBackdropTexture(w: number, h: number, lang: "es" | "en"): HTML
   const titleSize = Math.max(46, Math.min(148, w * 0.095)) * scale;
   const bodySize = Math.max(11, Math.min(14, w * 0.011)) * scale;
 
+  const sansFamily =
+    typeof document !== "undefined"
+      ? getComputedStyle(document.documentElement).getPropertyValue("--font-dm-sans").trim() || "sans-serif"
+      : "sans-serif";
   ctx.fillStyle = "#141314";
   ctx.textBaseline = "middle";
-  ctx.font = `200 ${titleSize}px system-ui, -apple-system, sans-serif`;
+  ctx.font = `400 ${titleSize}px ${sansFamily}, sans-serif`;
 
   const topWord = lang === "es" ? "descubre" : "discover";
   const bottomWord = lang === "es" ? "quiénes somos." : "who we are.";
@@ -631,7 +635,7 @@ function paintHeroBackdropTexture(w: number, h: number, lang: "es" | "en"): HTML
   ctx.fillText(bottomWord, texW - padX - texW * 0.02, texH * 0.59);
 
   ctx.fillStyle = "#4a494a";
-  ctx.font = `400 ${bodySize}px system-ui, -apple-system, sans-serif`;
+  ctx.font = `400 ${bodySize}px ${sansFamily}, sans-serif`;
   ctx.textAlign = "left";
   const lines1 =
     lang === "es"

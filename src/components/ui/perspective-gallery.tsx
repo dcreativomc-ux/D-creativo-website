@@ -131,7 +131,9 @@ function AsciiColorSwatch({ swatch }: { swatch: GallerySwatch }) {
       const my = pointerRef.current.y;
 
       ctx.clearRect(0, 0, width, height);
-      ctx.font = "900 7.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      const dmMonoFamily =
+        getComputedStyle(document.documentElement).getPropertyValue("--font-dm-mono").trim() || "monospace";
+      ctx.font = `500 7.5px ${dmMonoFamily}, monospace`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = swatch.hex;
@@ -646,7 +648,7 @@ export function PerspectiveGallery({
         <p className="font-mono text-[11px] tracking-[0.22em] text-[#666566] uppercase mb-3">
           {eyebrow ?? (lang === "es" ? "GALERÍA INTERACTIVA" : "INTERACTIVE GALLERY")}
         </p>
-        <h2 className="font-[family-name:var(--font-dm-serif-display)] text-balance text-3xl sm:text-5xl font-normal tracking-[-0.02em] leading-[1.08] uppercase">
+        <h2 className="font-sans text-balance text-3xl sm:text-5xl font-bold tracking-[-0.035em] leading-[1.04] uppercase">
           {title}
         </h2>
         <p className="mt-3 font-sans text-sm text-[#525152]">
@@ -788,7 +790,7 @@ export function PerspectiveGallery({
                       />
                       <div className="relative z-10 p-5 text-white space-y-3">
                         <div>
-                          <h3 className="font-[family-name:var(--font-dm-serif-display)] text-2xl font-normal tracking-[-0.02em] leading-[1.06] text-white uppercase">
+                          <h3 className="font-sans text-2xl font-bold tracking-[-0.03em] leading-[1.04] text-white uppercase">
                             {slideItem.title}
                           </h3>
                           <p className="mt-1 font-mono text-[11px] tracking-[0.1em] text-white/90 uppercase">
@@ -957,7 +959,7 @@ export function PerspectiveGallery({
 
                   <div className="relative z-10 p-5 sm:p-6 text-white space-y-4">
                     <div>
-                      <h3 className="font-[family-name:var(--font-dm-serif-display)] text-2xl sm:text-3xl font-normal tracking-[-0.02em] leading-[1.06] text-white uppercase">
+                      <h3 className="font-sans text-2xl sm:text-3xl font-bold tracking-[-0.03em] leading-[1.04] text-white uppercase">
                         {currentItem.title}
                       </h3>
                       <p className="mt-1 font-mono text-[11px] tracking-[0.1em] text-white/90 uppercase">

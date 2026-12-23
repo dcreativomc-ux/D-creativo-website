@@ -274,7 +274,7 @@ export default function ContactSection() {
         <div className="flex flex-col justify-center pb-20 pt-2 sm:pb-24 lg:py-24">
           <div className="w-full max-w-[540px] mx-auto lg:mx-0">
             {/* Clean Sculptural Headline with Staggered Clip-Mask Reveal */}
-            <h1 className="font-sans text-4xl sm:text-5xl xl:text-[64px] font-extralight tracking-[-0.045em] leading-[0.98] text-[#ffffff]">
+            <h1 className="font-sans text-4xl sm:text-5xl xl:text-[64px] font-normal tracking-[-0.045em] leading-[0.98] text-[#ffffff]">
               <span className="block overflow-hidden pb-1">
                 <span
                   className="block transition-transform duration-1000 ease-[cubic-bezier(0.16,1,0.3,1)]"
@@ -304,7 +304,7 @@ export default function ContactSection() {
                   >
                     <path d="M6 16.5L13 23.5L26 9.5" />
                   </svg>
-                  <p className="font-sans text-2xl sm:text-3xl font-extralight tracking-[-0.03em] text-white">
+                  <p className="font-sans text-2xl sm:text-3xl font-normal tracking-[-0.03em] text-white">
                     {lang === "es" ? "Mensaje recibido." : "Message received."}
                   </p>
                 </div>
@@ -338,7 +338,7 @@ export default function ContactSection() {
                     className={`pointer-events-none absolute left-0 top-2.5 origin-left transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                       isFieldLifted("nombre")
                         ? "-translate-y-6 font-mono text-[10px] tracking-[0.22em] uppercase text-[#e6d4be]"
-                        : "translate-y-0 font-sans text-base sm:text-lg font-light text-white/35"
+                        : "translate-y-0 font-sans text-base sm:text-lg font-normal text-white/35"
                     }`}
                   >
                     {lang === "es" ? "Tu nombre" : "Your name"}
@@ -363,7 +363,7 @@ export default function ContactSection() {
                     onBlur={() => handleBlur("nombre")}
                     disabled={status === "loading"}
                     aria-invalid={Boolean(errors.nombre)}
-                    className="w-full bg-transparent pb-3 pt-2 pr-8 font-sans text-base sm:text-lg font-light text-white outline-none disabled:opacity-50"
+                    className="w-full bg-transparent pb-3 pt-2 pr-8 font-sans text-base sm:text-lg font-normal text-white outline-none disabled:opacity-50"
                   />
                   {/* Hairline Track + Animated Focus Sweep */}
                   <div className="relative h-[1px] w-full bg-white/14 overflow-hidden">
@@ -395,7 +395,7 @@ export default function ContactSection() {
                       className={`pointer-events-none absolute left-0 top-2.5 origin-left transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                         isFieldLifted("telefono")
                           ? "-translate-y-6 font-mono text-[10px] tracking-[0.22em] uppercase text-[#e6d4be]"
-                          : "translate-y-0 font-sans text-base sm:text-lg font-light text-white/35"
+                          : "translate-y-0 font-sans text-base sm:text-lg font-normal text-white/35"
                       }`}
                     >
                       {lang === "es" ? "Teléfono" : "Phone"}
@@ -421,7 +421,7 @@ export default function ContactSection() {
                       onBlur={() => handleBlur("telefono")}
                       disabled={status === "loading"}
                       aria-invalid={Boolean(errors.telefono)}
-                      className="w-full bg-transparent pb-3 pt-2 pr-8 font-sans text-base sm:text-lg font-light text-white outline-none disabled:opacity-50"
+                      className="w-full bg-transparent pb-3 pt-2 pr-8 font-sans text-base sm:text-lg font-normal text-white outline-none disabled:opacity-50"
                     />
                     <div className="relative h-[1px] w-full bg-white/14 overflow-hidden">
                       <span
@@ -450,7 +450,7 @@ export default function ContactSection() {
                       className={`pointer-events-none absolute left-0 top-2.5 origin-left transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                         isFieldLifted("email")
                           ? "-translate-y-6 font-mono text-[10px] tracking-[0.22em] uppercase text-[#e6d4be]"
-                          : "translate-y-0 font-sans text-base sm:text-lg font-light text-white/35"
+                          : "translate-y-0 font-sans text-base sm:text-lg font-normal text-white/35"
                       }`}
                     >
                       Email
@@ -475,7 +475,7 @@ export default function ContactSection() {
                       onBlur={() => handleBlur("email")}
                       disabled={status === "loading"}
                       aria-invalid={Boolean(errors.email)}
-                      className="w-full bg-transparent pb-3 pt-2 pr-8 font-sans text-base sm:text-lg font-light text-white outline-none disabled:opacity-50"
+                      className="w-full bg-transparent pb-3 pt-2 pr-8 font-sans text-base sm:text-lg font-normal text-white outline-none disabled:opacity-50"
                     />
                     <div className="relative h-[1px] w-full bg-white/14 overflow-hidden">
                       <span
@@ -505,7 +505,7 @@ export default function ContactSection() {
                     className={`pointer-events-none absolute left-0 top-2.5 origin-left transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                       isFieldLifted("mensaje")
                         ? "-translate-y-6 font-mono text-[10px] tracking-[0.22em] uppercase text-[#e6d4be]"
-                        : "translate-y-0 font-sans text-base sm:text-lg font-light text-white/35"
+                        : "translate-y-0 font-sans text-base sm:text-lg font-normal text-white/35"
                     }`}
                   >
                     {lang === "es" ? "Cuéntanos tu proyecto" : "Tell us about your project"}
@@ -533,7 +533,7 @@ export default function ContactSection() {
                     onBlur={() => handleBlur("mensaje")}
                     disabled={status === "loading"}
                     aria-invalid={Boolean(errors.mensaje)}
-                    className="block w-full resize-none overflow-hidden bg-transparent pb-3 pt-2 pr-8 font-sans text-base sm:text-lg font-light leading-relaxed text-white outline-none disabled:opacity-50"
+                    className="block w-full resize-none overflow-hidden bg-transparent pb-3 pt-2 pr-8 font-sans text-base sm:text-lg font-normal leading-relaxed text-white outline-none disabled:opacity-50"
                   />
                   <div className="relative h-[1px] w-full bg-white/14 overflow-hidden">
                     <span
@@ -570,7 +570,7 @@ export default function ContactSection() {
                     className="group/send relative flex w-full cursor-pointer items-center justify-between py-4 text-left transition-transform duration-300 ease-out disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     {/* Dual-Layer Vertical Slot-Roll Text */}
-                    <span className="relative block h-[1.35em] overflow-hidden font-sans text-2xl sm:text-[30px] font-extralight tracking-[-0.03em] leading-[1.35]">
+                    <span className="relative block h-[1.35em] overflow-hidden font-sans text-2xl sm:text-[30px] font-normal tracking-[-0.03em] leading-[1.35]">
                       <span className="block text-white transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover/send:-translate-y-full">
                         {ctaLabel}
                       </span>

@@ -437,14 +437,6 @@ export default function TumbleDeckShowcase({
       aria-label={ariaLabel}
       tabIndex={0}
       onKeyDown={onKey}
-      onClick={() => {
-        if (dragged.current) return;
-        if (onCardClick && n > 0) {
-          onCardClick(wrap(Math.round(state.current.pos), n));
-        } else {
-          api.current.step(1);
-        }
-      }}
       className={[
         "td-root relative w-full overflow-hidden outline-none select-none touch-pan-y",
         className,
@@ -512,6 +504,17 @@ export default function TumbleDeckShowcase({
             key={j}
             ref={(el) => {
               cardRefs.current[j] = el;
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (dragged.current) return;
+              if (onCardClick && n > 0) {
+                const k = slotK.current[j];
+                const idx = typeof k === "number" ? wrap(k, n) : wrap(Math.round(state.current.pos), n);
+                onCardClick(idx);
+              } else {
+                api.current.step(1);
+              }
             }}
             className="td-card"
           >

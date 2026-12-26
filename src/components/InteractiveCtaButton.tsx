@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
 
 interface InteractiveCtaButtonProps {
   text: string;
@@ -20,218 +21,87 @@ export default function InteractiveCtaButton({
   variant = "orange",
 }: InteractiveCtaButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
-  const [isSwapped, setIsSwapped] = useState(false);
-  const [smallBoxPhase, setSmallBoxPhase] = useState<"visible" | "hiding" | "entering">("visible");
-  const [plusIsWhite, setPlusIsWhite] = useState(false);
+  const [displayText, setDisplayText] = useState(text);
 
-  const [chars, setChars] = useState<{ char: string; isWhite: boolean }[]>(() =>
-    text.split("").map((c) => ({ char: c, isWhite: false }))
-  );
-
-  const largeBoxRef = useRef<HTMLSpanElement | null>(null);
-  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const [largeBoxWidth, setLargeBoxWidth] = useState(160);
-
-  const clearPendingTimers = () => {
-    for (const id of timersRef.current) {
-      clearTimeout(id);
-    }
-    timersRef.current = [];
-  };
-
+  // Always stay in sync immediately when `text` changes (e.g. ES <-> EN switch)
   useEffect(() => {
-    if (largeBoxRef.current) {
-      setLargeBoxWidth(largeBoxRef.current.offsetWidth);
-    }
+    setDisplayText(text);
   }, [text]);
 
+  // Fast, glitch-free character scramble on hover only
   useEffect(() => {
-    return () => clearPendingTimers();
-  }, []);
+    if (!isHovered) {
+      setDisplayText(text);
+      return;
+    }
 
-  // Crisp, fast letter wave on hover
-  useEffect(() => {
-    if (!isHovered) return;
-
-    const totalChars = text.length;
     let step = 0;
-    const waveWidth = 3;
-    const totalSteps = totalChars + waveWidth + 1;
-
-    const interval = setInterval(() => {
-      step++;
-
-      setChars(
-        text.split("").map((originalChar, idx) => {
-          if (originalChar === " ") return { char: " ", isWhite: false };
-
-          const inWave = idx >= step - waveWidth && idx <= step;
-          if (inWave) {
-            const glyph =
-              Math.random() > 0.55
-                ? GLYPHS[Math.floor(Math.random() * GLYPHS.length)]
-                : originalChar;
-            return { char: glyph, isWhite: true };
+    const total = text.length;
+    const interval = window.setInterval(() => {
+      step += 1;
+      const next = text
+        .split("")
+        .map((ch, idx) => {
+          if (ch === " ") return " ";
+          if (idx < step - 1) return ch;
+          if (idx === step || idx === step - 1) {
+            return GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
           }
-
-          return { char: originalChar, isWhite: false };
+          return ch;
         })
-      );
+        .join("");
 
-      setPlusIsWhite(step >= totalChars - 1 && step <= totalSteps);
+      setDisplayText(next);
 
-      if (step >= totalSteps) {
-        clearInterval(interval);
-        setChars(text.split("").map((c) => ({ char: c, isWhite: false })));
-        setPlusIsWhite(false);
+      if (step >= total + 1) {
+        window.clearInterval(interval);
+        setDisplayText(text);
       }
-    }, 20);
+    }, 22);
 
-    return () => clearInterval(interval);
+    return () => {
+      window.clearInterval(interval);
+    };
   }, [isHovered, text]);
 
-  // Crisp, responsive hover orchestration (instant pill morph + snappy swap, zero sluggish 1s lag!)
-  const handleMouseEnter = () => {
-    clearPendingTimers();
-    setIsHovered(true);
+  const isWhite = variant === "white";
 
-    timersRef.current.push(
-      setTimeout(() => {
-        setSmallBoxPhase("hiding");
+  const surfaceClasses = isWhite
+    ? "bg-white text-[#141314] hover:bg-[#e6d4be]"
+    : "bg-[#e6d4be] text-[#141314] hover:bg-white";
 
-        timersRef.current.push(
-          setTimeout(() => {
-            setIsSwapped(true);
-            setSmallBoxPhase("entering");
+  const badgeClasses = isWhite
+    ? "bg-white text-[#141314] group-hover/cta:bg-[#e6d4be]"
+    : "bg-[#e6d4be] text-[#141314] group-hover/cta:bg-white";
 
-            timersRef.current.push(
-              setTimeout(() => {
-                setSmallBoxPhase("visible");
-              }, 240)
-            );
-          }, 190)
-        );
-      }, 210)
-    );
-  };
-
-  const handleMouseLeave = () => {
-    clearPendingTimers();
-    setIsHovered(false);
-    setChars(text.split("").map((c) => ({ char: c, isWhite: false })));
-    setPlusIsWhite(false);
-    setSmallBoxPhase("hiding");
-
-    timersRef.current.push(
-      setTimeout(() => {
-        setIsSwapped(false);
-        setSmallBoxPhase("entering");
-
-        timersRef.current.push(
-          setTimeout(() => {
-            setSmallBoxPhase("visible");
-          }, 220)
-        );
-      }, 150)
-    );
-  };
-
-  const gap = 5;
-  const smallBoxWidth = 40;
-  const shiftLarge = smallBoxWidth + gap;
-  const shiftSmall = -(largeBoxWidth + gap);
-
-  const buttonInner = (
-    <div
-      className={`relative inline-flex items-center h-10 select-none cursor-pointer ${className}`}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-    >
-      {/* Large Box — sharp 90° (0px) <-> exact half-height pill (20px) for silky 2-way morph */}
+  const inner = (
+    <>
       <span
-        ref={largeBoxRef}
-        className={`flex items-center h-10 ${
-          variant === "white" ? "w-[180px] justify-center px-3" : "px-5 sm:px-6"
-        } font-mono text-xs font-bold tracking-[0.08em] uppercase ${
-          variant === "white" ? "bg-[#ffffff] text-[#141314]" : "bg-[#e6d4be] text-[#141314]"
-        } ${isHovered ? "rounded-[20px]" : "rounded-none"}`}
-        style={{
-          transform: isSwapped ? `translateX(${shiftLarge}px)` : "translateX(0px)",
-          transition:
-            "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.24s cubic-bezier(0.22, 1, 0.36, 1)",
-        }}
+        className={`inline-flex h-[40px] items-center justify-center px-5 font-mono text-[11px] font-bold tracking-[0.14em] uppercase whitespace-nowrap rounded-none group-hover/cta:rounded-[20px] transition-[border-radius,background-color,color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${surfaceClasses}`}
       >
-        {chars.map((item, idx) => (
-          <span
-            key={idx}
-            className="inline-block transition-colors duration-150"
-            style={{
-              color: item.isWhite
-                ? variant === "white"
-                  ? "#665a48"
-                  : "#ffffff"
-                : "#141314",
-            }}
-          >
-            {item.char === " " ? "\u00A0" : item.char}
-          </span>
-        ))}
+        {displayText}
       </span>
-
-      {/* Gap Spacer */}
-      <div style={{ width: `${gap}px` }} />
-
-      {/* Complementary '+' Box — sharp 90° <-> smooth 20px circle */}
       <span
-        className={`w-10 h-10 flex items-center justify-center text-base font-bold ${
-          variant === "white" ? "bg-[#ffffff] text-[#141314]" : "bg-[#e6d4be] text-[#141314]"
-        } ${isHovered ? "rounded-[20px]" : "rounded-none"}`}
-        style={{
-          transform: isSwapped
-            ? `translateX(${shiftSmall}px) ${
-                smallBoxPhase === "hiding"
-                  ? "scale(0) rotate(90deg)"
-                  : smallBoxPhase === "entering"
-                    ? "scale(1.06) rotate(0deg)"
-                    : "scale(1) rotate(0deg)"
-              }`
-            : `translateX(0px) ${
-                smallBoxPhase === "hiding"
-                  ? "scale(0) rotate(-90deg)"
-                  : smallBoxPhase === "entering"
-                    ? "scale(1.06) rotate(0deg)"
-                    : "scale(1) rotate(0deg)"
-              }`,
-          opacity: smallBoxPhase === "hiding" ? 0 : 1,
-          transition:
-            smallBoxPhase === "hiding"
-              ? "transform 0.19s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.17s ease, border-radius 0.24s cubic-bezier(0.22, 1, 0.36, 1)"
-              : smallBoxPhase === "entering"
-                ? "transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, border-radius 0.24s cubic-bezier(0.22, 1, 0.36, 1)"
-                : "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, border-radius 0.24s cubic-bezier(0.22, 1, 0.36, 1)",
-          color: plusIsWhite
-            ? variant === "white"
-              ? "#665a48"
-              : "#ffffff"
-            : "#141314",
-        }}
+        aria-hidden="true"
+        className={`grid h-[40px] w-[40px] shrink-0 place-items-center rounded-none group-hover/cta:rounded-[20px] transition-[border-radius,background-color,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${badgeClasses}`}
       >
-        <span
-          className="inline-block transition-transform duration-250"
-          style={{
-            transform: isHovered ? "rotate(90deg)" : "rotate(0deg)",
-          }}
-        >
-          +
-        </span>
+        <Plus className="h-3.5 w-3.5 stroke-[2.2] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/cta:rotate-90" />
       </span>
-    </div>
+    </>
   );
+
+  const wrapperClass = `group/cta inline-flex items-center gap-[3px] select-none cursor-pointer focus:outline-none ${className}`;
 
   if (href) {
     return (
-      <a href={href} className="inline-block" onClick={onClick}>
-        {buttonInner}
+      <a
+        href={href}
+        onClick={onClick}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        className={wrapperClass}
+      >
+        {inner}
       </a>
     );
   }
@@ -240,9 +110,11 @@ export default function InteractiveCtaButton({
     <button
       type="button"
       onClick={onClick}
-      className="inline-block bg-transparent border-0 p-0 cursor-pointer"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className={wrapperClass}
     >
-      {buttonInner}
+      {inner}
     </button>
   );
 }

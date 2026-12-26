@@ -119,7 +119,6 @@ export default function BrandsMarqueeSection() {
             {TRACK_ITEMS.map((brand, idx) => {
               const key = `a-${idx}`;
               const isActive = hoveredKey === key;
-              const isDimmed = hoveredKey !== null && !isActive;
 
               return (
                 <button
@@ -130,42 +129,18 @@ export default function BrandsMarqueeSection() {
                   onPointerLeave={() => setHoveredKey(null)}
                   onFocus={() => setHoveredKey(key)}
                   onBlur={() => setHoveredKey(null)}
-                  className={`brand-logo-item relative shrink-0 flex items-center justify-center bg-transparent border-0 p-2 cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                    isActive
-                      ? "opacity-100 scale-115 is-brand-ignited"
-                      : isDimmed
-                        ? "opacity-15 scale-95"
-                        : "opacity-55 hover:opacity-100"
+                  className={`relative shrink-0 flex items-center justify-center bg-transparent border-0 p-2 cursor-pointer transition-opacity duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    isActive ? "opacity-100" : "opacity-70 hover:opacity-100"
                   }`}
                 >
                   <span className={`relative block ${brand.widthClass} ${brand.heightClass}`}>
-                    {/* Pure white base SVG mark */}
                     <img
                       src={brand.src}
                       alt={brand.alt}
                       loading="eager"
                       decoding="async"
                       draggable={false}
-                      className="brand-logo-img absolute inset-0 h-full w-full object-contain brightness-0 invert"
-                    />
-                    {/* Signature D-CREATIVO electric dual-slice glitch ghost on hover */}
-                    <img
-                      src={brand.src}
-                      alt=""
-                      aria-hidden="true"
-                      loading="eager"
-                      decoding="async"
-                      draggable={false}
-                      className="brand-logo-ghost-a pointer-events-none absolute inset-0 h-full w-full object-contain brightness-0 invert opacity-0"
-                    />
-                    <img
-                      src={brand.src}
-                      alt=""
-                      aria-hidden="true"
-                      loading="eager"
-                      decoding="async"
-                      draggable={false}
-                      className="brand-logo-ghost-b pointer-events-none absolute inset-0 h-full w-full object-contain brightness-0 invert opacity-0"
+                      className="absolute inset-0 h-full w-full object-contain brightness-0 invert"
                     />
                   </span>
                 </button>
@@ -178,7 +153,6 @@ export default function BrandsMarqueeSection() {
             {TRACK_ITEMS.map((brand, idx) => {
               const key = `b-${idx}`;
               const isActive = hoveredKey === key;
-              const isDimmed = hoveredKey !== null && !isActive;
 
               return (
                 <button
@@ -187,12 +161,8 @@ export default function BrandsMarqueeSection() {
                   tabIndex={-1}
                   onPointerEnter={() => setHoveredKey(key)}
                   onPointerLeave={() => setHoveredKey(null)}
-                  className={`brand-logo-item relative shrink-0 flex items-center justify-center bg-transparent border-0 p-2 cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                    isActive
-                      ? "opacity-100 scale-115 is-brand-ignited"
-                      : isDimmed
-                        ? "opacity-15 scale-95"
-                        : "opacity-55 hover:opacity-100"
+                  className={`relative shrink-0 flex items-center justify-center bg-transparent border-0 p-2 cursor-pointer transition-opacity duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    isActive ? "opacity-100" : "opacity-70 hover:opacity-100"
                   }`}
                 >
                   <span className={`relative block ${brand.widthClass} ${brand.heightClass}`}>
@@ -202,25 +172,7 @@ export default function BrandsMarqueeSection() {
                       loading="eager"
                       decoding="async"
                       draggable={false}
-                      className="brand-logo-img absolute inset-0 h-full w-full object-contain brightness-0 invert"
-                    />
-                    <img
-                      src={brand.src}
-                      alt=""
-                      aria-hidden="true"
-                      loading="eager"
-                      decoding="async"
-                      draggable={false}
-                      className="brand-logo-ghost-a pointer-events-none absolute inset-0 h-full w-full object-contain brightness-0 invert opacity-0"
-                    />
-                    <img
-                      src={brand.src}
-                      alt=""
-                      aria-hidden="true"
-                      loading="eager"
-                      decoding="async"
-                      draggable={false}
-                      className="brand-logo-ghost-b pointer-events-none absolute inset-0 h-full w-full object-contain brightness-0 invert opacity-0"
+                      className="absolute inset-0 h-full w-full object-contain brightness-0 invert"
                     />
                   </span>
                 </button>

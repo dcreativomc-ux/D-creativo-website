@@ -392,47 +392,23 @@ export default function NosotrosPage() {
           </p>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 items-stretch gap-3 sm:gap-4">
-            {CLIENTS.map((client, idx) => {
-              const isLit = activeClientIdx === idx;
-              return (
-                <button
-                  key={client.src}
-                  ref={(el) => {
-                    clientCardRefs.current[idx] = el;
-                  }}
-                  type="button"
-                  onMouseEnter={() => setActiveClientIdx(idx)}
-                  onMouseLeave={() => setActiveClientIdx(null)}
-                  onClick={() =>
-                    setActiveClientIdx((prev) => (prev === idx ? null : idx))
-                  }
-                  className={`group relative flex h-20 items-center justify-center overflow-hidden rounded-none border px-5 will-change-transform transition-colors duration-300 cursor-pointer ${
-                    isLit
-                      ? "border-[#141314] bg-[#141314]"
-                      : "border-black/12 bg-transparent hover:border-[#141314]"
-                  }`}
-                >
-                  {/* Clean architectural monochrome curtain fill on hover (preserves official logo integrity!) */}
-                  <span
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-0 origin-bottom bg-[#141314] transition-transform duration-350 ease-[cubic-bezier(0.76,0,0.24,1)] ${
-                      isLit ? "scale-y-100" : "scale-y-0"
-                    }`}
-                  />
-                  <Image
-                    src={client.src}
-                    alt={client.alt}
-                    width={120}
-                    height={36}
-                    className={`relative z-10 h-7 w-auto object-contain transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      isLit
-                        ? "brightness-0 invert opacity-100 scale-105"
-                        : "brightness-0 opacity-60"
-                    }`}
-                  />
-                </button>
-              );
-            })}
+            {CLIENTS.map((client, idx) => (
+              <div
+                key={client.src}
+                ref={(el) => {
+                  clientCardRefs.current[idx] = el as unknown as HTMLButtonElement | null;
+                }}
+                className="flex h-20 items-center justify-center rounded-none border border-black/12 bg-transparent px-5"
+              >
+                <Image
+                  src={client.src}
+                  alt={client.alt}
+                  width={120}
+                  height={36}
+                  className="h-7 w-auto object-contain brightness-0 opacity-75 transition-opacity duration-200 hover:opacity-100"
+                />
+              </div>
+            ))}
           </div>
         </section>
 

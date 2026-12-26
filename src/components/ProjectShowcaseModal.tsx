@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { X, Check } from "lucide-react";
+import { X } from "lucide-react";
 import type { GalleryItem } from "@/components/ui/perspective-gallery";
 import InteractiveCtaButton from "@/components/InteractiveCtaButton";
 
@@ -12,13 +12,6 @@ interface ProjectShowcaseModalProps {
   onQuote: () => void;
 }
 
-const DEFAULT_PALETTE = [
-  { hex: "#141314", name: "Obsidiana" },
-  { hex: "#e6d4be", name: "Marfil" },
-  { hex: "#f4f3ef", name: "Editorial" },
-  { hex: "#525152", name: "Grafito" },
-];
-
 export default function ProjectShowcaseModal({
   item,
   onClose,
@@ -26,7 +19,6 @@ export default function ProjectShowcaseModal({
 }: ProjectShowcaseModalProps) {
   const [renderedItem, setRenderedItem] = useState<GalleryItem | null>(item);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
-  const [copiedHex, setCopiedHex] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   const isOpen = Boolean(item);
@@ -35,7 +27,6 @@ export default function ProjectShowcaseModal({
     if (item) {
       setRenderedItem(item);
       setActiveImageIdx(0);
-      setCopiedHex(null);
       const timer = setTimeout(() => {
         panelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }, 120);
@@ -62,19 +53,11 @@ export default function ProjectShowcaseModal({
             (src, idx, arr) => arr.indexOf(src) === idx
           )
         : [];
-  const palette =
-    current?.palette && current.palette.length > 0 ? current.palette : DEFAULT_PALETTE;
   const scope = current?.scope ?? [
     "Dirección creativa y concepto",
     "Sistema visual y aplicaciones",
     "Producción y entrega final",
   ];
-
-  const handleCopyHex = (hex: string) => {
-    navigator.clipboard?.writeText(hex).catch(() => {});
-    setCopiedHex(hex);
-    setTimeout(() => setCopiedHex(null), 1200);
-  };
 
   return (
     <div
@@ -144,7 +127,7 @@ export default function ProjectShowcaseModal({
                   )}
                 </div>
 
-                {/* Right: Case Details, Rationale & Color Palette */}
+                {/* Right: Case Details & Rationale */}
                 <div className="p-6 sm:p-8 flex flex-col justify-between gap-7 bg-[#f4f3ef]/45">
                   <div className="space-y-6">
                     <div>
@@ -183,33 +166,6 @@ export default function ProjectShowcaseModal({
                           </li>
                         ))}
                       </ul>
-                    </div>
-
-                    {/* Color Palette */}
-                    <div className="border-t border-black/10 pt-5">
-                      <p className="font-mono text-[10px] tracking-[0.2em] text-[#666566] uppercase mb-3">
-                        Paleta de colores
-                      </p>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        {palette.map((swatch) => (
-                          <button
-                            key={swatch.hex}
-                            type="button"
-                            onClick={() => handleCopyHex(swatch.hex)}
-                            className="group border border-black/15 bg-white text-left cursor-pointer"
-                            title={`Copiar ${swatch.hex}`}
-                          >
-                            <span
-                              className="block h-10 w-full border-b border-black/10"
-                              style={{ backgroundColor: swatch.hex }}
-                            />
-                            <span className="flex items-center justify-between gap-1 px-2 py-1.5 font-mono text-[10px] text-[#141314] uppercase">
-                              <span>{swatch.hex}</span>
-                              {copiedHex === swatch.hex && <Check className="size-3 text-[#141314]" />}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
                     </div>
                   </div>
 

@@ -449,18 +449,25 @@ export function PerspectiveGallery({
 
           const diff = i - pos.current;
           const a = Math.min(Math.abs(diff), 3);
+          const hasAnyHover = hov !== null;
           const isCarouselHovered = hov === i;
+          const baseOpacity = (1 - Math.min(a / 3.4, 0.85)) * (0.3 + easedScroll * 0.7);
           tx = diff * carouselW * 0.78 * scrollSpread;
           ty = scrollDrop * (0.45 + a * 0.28) + (isCarouselHovered ? -14 : 0);
           tz = -a * 115 - (1 - easedScroll) * 90 + (isCarouselHovered ? 42 : 0);
           trY = Math.max(-1, Math.min(1, -diff)) * Math.min(a, 1.4) * 34 * scrollAngleBoost * (isCarouselHovered ? 0.55 : 1);
           trZ = diff * (1 - easedScroll) * -4.5;
-          ts = (1 - a * 0.04) * (0.88 + easedScroll * 0.12) * (isCarouselHovered ? 1.06 : 1);
+          ts =
+            (1 - a * 0.04) *
+            (0.88 + easedScroll * 0.12) *
+            (isCarouselHovered ? 1.06 : hasAnyHover ? 0.96 : 1);
           to = exp !== null && !isDesktop
             ? 0
             : isCarouselHovered
               ? 1
-              : (1 - Math.min(a / 3.4, 0.85)) * (0.3 + easedScroll * 0.7);
+              : hasAnyHover
+                ? Math.min(baseOpacity, 0.32)
+                : baseOpacity;
           zIndex = isCarouselHovered ? 110 : 100 - Math.round(a * 10);
           k = isCarouselHovered ? 0.1 : 0.06;
           d = 0.84;
@@ -856,17 +863,6 @@ export function PerspectiveGallery({
                         </ul>
                       </div>
 
-                      <div className="border-t border-black/10 pt-3.5">
-                        <p className="font-mono text-[10px] tracking-[0.2em] text-[#666566] uppercase mb-2.5">
-                          {lang === "es" ? "Paleta de colores" : "Color palette"}
-                        </p>
-                        <div className="grid grid-cols-2 gap-2">
-                          {slidePalette.map((swatch) => (
-                            <AsciiColorSwatch key={swatch.hex} swatch={swatch} />
-                          ))}
-                        </div>
-                      </div>
-
                       <div className="pt-4 border-t border-black/10 flex flex-wrap items-center justify-between gap-4">
                         <InteractiveCtaButton
                           text={lang === "es" ? "COTIZAR PROYECTO" : "QUOTE PROJECT"}
@@ -1042,20 +1038,6 @@ export function PerspectiveGallery({
                         ))}
                       </ul>
                     </div>
-
-                    <div className="border-t border-black/10 pt-4">
-                      <p className="font-mono text-[10px] tracking-[0.2em] text-[#666566] uppercase mb-2.5">
-                        {lang === "es" ? "Paleta de colores" : "Color palette"}
-                      </p>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        {activePalette.map((swatch) => (
-                          <AsciiColorSwatch
-                            key={swatch.hex}
-                            swatch={swatch}
-                          />
-                        ))}
-                      </div>
-                    </div>
                   </div>
 
                   <div className="mt-6 pt-4 border-t border-black/10 flex flex-wrap items-center justify-between gap-4">
@@ -1176,7 +1158,7 @@ export function PerspectiveGallery({
                       <span
                         className={cn(
                           "mt-2.5 inline-block border-b border-white/80 pb-0.5 font-mono text-[10px] tracking-[0.16em] text-white uppercase transition-[opacity,transform] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                          isCurrent
+                          (hoveredIdx !== null ? isHovered : isCurrent)
                             ? "opacity-100 translate-y-0"
                             : "opacity-0 translate-y-2 pointer-events-none"
                         )}

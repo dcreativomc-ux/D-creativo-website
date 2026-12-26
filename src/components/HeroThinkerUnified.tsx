@@ -55,6 +55,11 @@ interface UnifiedPoint {
   rndA: number;
   rndB: number;
   rndC: number;
+  // Physical mouse-push momentum (matches SocialParticleChamber feel, bounded to viewport)
+  dispX: number;
+  dispY: number;
+  velX: number;
+  velY: number;
 }
 
 interface ColorRGB {
@@ -183,6 +188,8 @@ export default function HeroThinkerUnified({
 
     let pointerX = -9999;
     let pointerY = -9999;
+    let pointerVelX = 0;
+    let pointerVelY = 0;
     let pointerActive = false;
 
     const activeWaves: RippleWave[] = [];
@@ -214,11 +221,11 @@ export default function HeroThinkerUnified({
     const computePoints = (w: number, h: number) => {
       if (!img.complete || img.naturalWidth === 0 || !offCtx) return;
 
-      const topReserve = Math.max(66, Math.min(82, h * 0.085));
+      const topReserve = w < 640 ? Math.max(36, h * 0.045) : Math.max(66, Math.min(82, h * 0.085));
       const availH = Math.max(120, h - topReserve);
-      // Generous responsive scaling across 13", 15", and 27"+ monitors
+      // Generous responsive scaling across mobile, tablet, and desktop monitors
       const availW =
-        w >= 1024 ? Math.min(w * 0.72, 1180) : w >= 640 ? Math.min(w * 0.94, 660) : w * 0.98;
+        w >= 1024 ? Math.min(w * 0.72, 1180) : w >= 640 ? Math.min(w * 0.94, 660) : w * 1.18;
 
       const imgAspect = img.naturalWidth / img.naturalHeight;
       let drawH = availH;
@@ -360,14 +367,28 @@ export default function HeroThinkerUnified({
         const isWide = rand() < 0.24;
         const isWordmarkSource = false;
 
-        // Beehive gravity-axis distribution: ALL particles float across the Hero and converge directly to form the Thinker!
+        // Beehive gravity-axis distribution: fill full width/height on portrait mobile AND desktop!
         const angle = rand() * Math.PI * 2;
-        const radNorm = Math.pow(rand(), 0.72);
-        const rx = (isWide ? minDim * 0.68 : minDim * 0.44) * ((w / Math.max(1, h)) * 0.76);
-        const ry = isWide ? minDim * 0.48 : minDim * 0.36;
+        const radNorm = Math.pow(rand(), w < h ? 0.56 : 0.72);
+        const rx =
+          w < h
+            ? isWide
+              ? w * 0.45
+              : w * 0.36
+            : (isWide ? minDim * 0.68 : minDim * 0.44) * ((w / Math.max(1, h)) * 0.76);
+        const ry =
+          w < h
+            ? isWide
+              ? h * 0.42
+              : h * 0.32
+            : isWide
+              ? minDim * 0.48
+              : minDim * 0.36;
 
-        const anchorX = w * 0.5 + Math.cos(angle) * radNorm * rx;
-        const anchorY = h * 0.45 + Math.sin(angle) * radNorm * ry;
+        const padX = w < h ? 18 : 0;
+        const padY = w < h ? 18 : 0;
+        const anchorX = Math.max(padX, Math.min(w - padX, w * 0.5 + Math.cos(angle) * radNorm * rx));
+        const anchorY = Math.max(padY, Math.min(h - padY, h * 0.45 + Math.sin(angle) * radNorm * ry));
 
         const heightNorm = 1 - rp.row / Math.max(1, rows);
         const convergeDelay = rp.isBulb
@@ -431,6 +452,10 @@ export default function HeroThinkerUnified({
           rndA: rndM(),
           rndB: rndM(),
           rndC: rndM(),
+          dispX: 0,
+          dispY: 0,
+          velX: 0,
+          velY: 0,
           normDistB,
           exitDelay,
           blastDirX: Math.cos(blastAngle),
@@ -446,8 +471,14 @@ export default function HeroThinkerUnified({
 
     const onPointerMove = (e: PointerEvent) => {
       const rect = container.getBoundingClientRect();
-      pointerX = e.clientX - rect.left;
-      pointerY = e.clientY - rect.top;
+      const nx = e.clientX - rect.left;
+      const ny = e.clientY - rect.top;
+      if (pointerActive && pointerX > -9000) {
+        pointerVelX = Math.max(-60, Math.min(60, nx - pointerX));
+        pointerVelY = Math.max(-60, Math.min(60, ny - pointerY));
+      }
+      pointerX = nx;
+      pointerY = ny;
       pointerActive = true;
     };
 
@@ -455,6 +486,8 @@ export default function HeroThinkerUnified({
       pointerActive = false;
       pointerX = -9999;
       pointerY = -9999;
+      pointerVelX = 0;
+      pointerVelY = 0;
     };
 
     const triggerClick = (clientX: number, clientY: number) => {
@@ -687,9 +720,12 @@ export default function HeroThinkerUnified({
       const targetBulbGlow = bulbOnRef.current ? 1.0 : 0.0;
       bulbGlowProgress += (targetBulbGlow - bulbGlowProgress) * 0.14;
 
-      const hoverColor = COLOR_PALETTE[(colorModeRef.current + 1) % COLOR_PALETTE.length];
       const waveWidth = 90;
-      const mouseRadius = Math.max(assembleT, bulbAssembleT) < 0.45 ? 54 : 115;
+      const pointerSpeed = Math.hypot(pointerVelX, pointerVelY);
+      const pvX = pointerVelX;
+      const pvY = pointerVelY;
+      pointerVelX *= 0.84;
+      pointerVelY *= 0.84;
 
       for (let i = 0; i < points.length; i++) {
         const pt = points[i];
@@ -766,20 +802,39 @@ export default function HeroThinkerUnified({
 
           let mx = fx;
           let my = fy;
-          if (pointerActive && !prefersReducedMotion && pt.isFloater && !pt.isWordmarkSource) {
-            const dx = mx - pointerX;
-            const dy = my - pointerY;
-            const d2 = dx * dx + dy * dy;
-            const rad = 165;
-            if (d2 < rad * rad && d2 > 1) {
-              const dist = Math.sqrt(d2);
-              const f = 1 - dist / rad;
-              const push = f * f * 62;
-              const nx = dx / dist;
-              const ny = dy / dist;
-              mx += nx * push - ny * (push * 0.5);
-              my += ny * push + nx * (push * 0.5);
+          if (!prefersReducedMotion && pt.isFloater && !pt.isWordmarkSource) {
+            const curX = fx + pt.dispX;
+            const curY = fy + pt.dispY;
+            if (pointerActive && pointerX > -9000) {
+              const dx = curX - pointerX;
+              const dy = curY - pointerY;
+              const rad = 175;
+              const d2 = dx * dx + dy * dy;
+              if (d2 < rad * rad && d2 > 0.5) {
+                const dist = Math.sqrt(d2);
+                const f = 1 - dist / rad;
+                const f2 = f * f;
+                const dragPower = Math.min(2.0, pointerSpeed * 0.08);
+                const push = (1.6 + dragPower * 4.4) * f2;
+                const swirl = (pt.col % 2 === 0 ? 1 : -1) * f2 * (0.7 + dragPower * 1.1);
+                pt.velX += (dx / dist) * push + (-dy / dist) * swirl + pvX * 0.24 * f2;
+                pt.velY += (dy / dist) * push + (dx / dist) * swirl + pvY * 0.24 * f2;
+              }
             }
+            // Gentle spring return + fluid damping (exact SocialParticleChamber feel)
+            pt.velX = (pt.velX - pt.dispX * 0.022) * 0.88;
+            pt.velY = (pt.velY - pt.dispY * 0.022) * 0.88;
+            pt.dispX += pt.velX;
+            pt.dispY += pt.velY;
+
+            // Clamp strictly inside the screen bounds
+            const edgePad = 10;
+            const clampedX = Math.max(edgePad, Math.min(w - edgePad, fx + pt.dispX));
+            const clampedY = Math.max(edgePad, Math.min(h - edgePad, fy + pt.dispY));
+            pt.dispX = clampedX - fx;
+            pt.dispY = clampedY - fy;
+            mx = clampedX;
+            my = clampedY;
           }
 
           x = mx * floatWeight + formX * formT;
@@ -848,22 +903,6 @@ export default function HeroThinkerUnified({
               x += (wdx / (dist || 1)) * crestForce * 6;
               y += (wdy / (dist || 1)) * crestForce * 6;
               alpha = Math.min(1, alpha + crestForce * 0.4);
-            }
-          }
-
-          if (pointerActive) {
-            const dx = pointerX - (pt.origX + liveShift);
-            const dy = pointerY - pt.origY;
-            const dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist < mouseRadius) {
-              const hf = 1 - dist / mouseRadius;
-              x += (dx / (dist || 1)) * -4.2 * hf;
-              y += (dy / (dist || 1)) * -4.2 * hf;
-              alpha = Math.min(1, alpha + hf * 0.42);
-              const blend = Math.min(1, hf * 1.25);
-              r = Math.round(r * (1 - blend) + hoverColor.r * blend);
-              g = Math.round(g * (1 - blend) + hoverColor.g * blend);
-              b = Math.round(b * (1 - blend) + hoverColor.b * blend);
             }
           }
 

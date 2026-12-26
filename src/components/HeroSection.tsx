@@ -467,15 +467,15 @@ export default function HeroSection() {
         {/* 4. Callouts laterales mientras gira El Pensador */}
         <div
           ref={leftCalloutRef}
-          className="absolute z-[20] left-[5vw] top-[14%] md:top-1/2 md:-mt-[3.2vw] md:left-[3.5vw] w-[46vw] md:w-[21vw] text-left font-sans font-bold text-[#f5f4f2] opacity-0 will-change-transform"
-          style={{ fontSize: "clamp(1.6rem, 3.1vw, 3.6rem)", lineHeight: 1.04, letterSpacing: "-0.035em" }}
+          className="absolute z-[20] left-[5vw] top-[13%] md:top-1/2 md:-mt-[3.2vw] md:left-[3.5vw] w-[82vw] md:w-[21vw] text-left font-sans font-bold text-[#f5f4f2] opacity-0 will-change-transform"
+          style={{ fontSize: "clamp(2.15rem, 6.2vw, 3.6rem)", lineHeight: 1.02, letterSpacing: "-0.035em" }}
         >
           {leftCallout}
         </div>
         <div
           ref={rightCalloutRef}
-          className="absolute z-[20] right-[5vw] top-[25%] md:top-1/2 md:-mt-[3.2vw] md:right-[3.5vw] w-[48vw] md:w-[24vw] text-right font-sans font-bold text-[#e6d4be] opacity-0 will-change-transform"
-          style={{ fontSize: "clamp(1.6rem, 3.1vw, 3.6rem)", lineHeight: 1.04, letterSpacing: "-0.035em" }}
+          className="absolute z-[20] right-[5vw] top-[27%] md:top-1/2 md:-mt-[3.2vw] md:right-[3.5vw] w-[82vw] md:w-[24vw] text-right font-sans font-bold text-[#e6d4be] opacity-0 will-change-transform"
+          style={{ fontSize: "clamp(2.15rem, 6.2vw, 3.6rem)", lineHeight: 1.02, letterSpacing: "-0.035em" }}
         >
           {rightCallout}
         </div>
@@ -483,7 +483,7 @@ export default function HeroSection() {
         {/* 5. Clímax: on mobile sits at the bottom under the upside-down bulb; on desktop sits right of Thinker */}
         <div
           aria-label={sloganLines.join(" ")}
-          className="absolute z-[22] inset-x-0 bottom-[10vh] md:bottom-auto md:top-1/2 md:-translate-y-1/2 md:left-[48vw] md:right-[2vw] md:inset-x-auto px-[4vw] md:px-0 text-center md:text-left pointer-events-none"
+          className="absolute z-[22] inset-x-0 bottom-[7vh] md:bottom-auto md:top-1/2 md:-translate-y-1/2 md:left-[48vw] md:right-[2vw] md:inset-x-auto px-[3.5vw] md:px-0 text-center md:text-left pointer-events-none"
         >
           {(() => {
             let idx = 0;
@@ -497,11 +497,11 @@ export default function HeroSection() {
                 style={{
                   fontSize: es0
                     ? li === 0
-                      ? "clamp(2.2rem, min(11.5vw, 7.4vw + 1vh), 9rem)"
-                      : "clamp(3rem, min(17vw, 11vw + 1vh), 14rem)"
+                      ? "clamp(2.7rem, min(13.2vw, 7.6vw + 1vh), 9rem)"
+                      : "clamp(3.8rem, min(20vw, 11.4vw + 1vh), 14rem)"
                     : li === 0
-                      ? "clamp(1.7rem, min(7.6vw, 4.7vw + 0.7vh), 6.2rem)"
-                      : "clamp(2.6rem, min(13vw, 8.6vw + 0.9vh), 11rem)",
+                      ? "clamp(2.1rem, min(8.8vw, 4.9vw + 0.7vh), 6.2rem)"
+                      : "clamp(3.2rem, min(15.5vw, 9vw + 0.9vh), 11rem)",
                   lineHeight: 0.9,
                   letterSpacing: "-0.045em",
                 }}

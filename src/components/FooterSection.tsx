@@ -1,69 +1,13 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import InteractiveCtaButton from "./InteractiveCtaButton";
+import { ArrowUpRight } from "lucide-react";
 import HandsAsciiCanvas from "./HandsAsciiCanvas";
 import FingerSparksCanvas from "./FingerSparksCanvas";
 import { useLanguage } from "@/context/LanguageContext";
-import { useColorPalette } from "@/context/ColorPaletteContext";
-
-const NAME_REGEX = /^[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ\s]+$/;
-const EMAIL_REGEX =
-  /^[a-zA-Z0-9](?:[a-zA-Z0-9._%+-]*[a-zA-Z0-9])?@(?:(?=[a-zA-Z0-9-]*[a-zA-Z])[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
-
-function validateName(value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed) return "Por favor ingresa tu nombre.";
-  if (!NAME_REGEX.test(trimmed)) {
-    return "El nombre solo puede contener letras y espacios (sin números ni símbolos).";
-  }
-  if (trimmed.length < 2) {
-    return "El nombre debe tener al menos 2 letras.";
-  }
-  return null;
-}
-
-function validateEmail(value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed) return "Por favor ingresa tu correo electrónico.";
-  if (!EMAIL_REGEX.test(trimmed)) {
-    return "Ingresa un correo con dominio válido (ej. nombre@empresa.mx o .com).";
-  }
-  return null;
-}
 
 export default function FooterSection() {
   const { lang } = useLanguage();
-  const { togglePalette } = useColorPalette();
-  const [isDKeyPressed, setIsDKeyPressed] = useState(false);
-  const [dSparkKey, setDSparkKey] = useState(0);
-
-  // Visually depress the 3D "D" keycap and drop ASCII sparks on keyboard D press
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.matches("input, textarea, select, [contenteditable='true']")) return;
-      if (e.key?.toLowerCase() === "d") {
-        setIsDKeyPressed(true);
-        setDSparkKey((k) => k + 1);
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key?.toLowerCase() === "d") setIsDKeyPressed(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-    };
-  }, []);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [nameError, setNameError] = useState<string | null>(null);
-  const [emailError, setEmailError] = useState<string | null>(null);
-  const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
-  const [errorMessage, setErrorMessage] = useState("");
   const [hoveredLetter, setHoveredLetter] = useState<number | null>(null);
   const [autoLetter, setAutoLetter] = useState<number>(0);
 
@@ -146,67 +90,6 @@ export default function FooterSection() {
     };
   }, []);
 
-  const handleNameChange = (value: string) => {
-    setName(value);
-    if (!value.trim()) {
-      setNameError(null);
-      return;
-    }
-    setNameError(validateName(value));
-  };
-
-  const handleEmailChange = (value: string) => {
-    setEmail(value);
-    if (!value.trim()) {
-      setEmailError(null);
-      return;
-    }
-    setEmailError(validateEmail(value));
-  };
-
-  const handleSubmit = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-
-    const nErr = validateName(name);
-    const eErr = validateEmail(email);
-    setNameError(nErr);
-    setEmailError(eErr);
-
-    if (nErr || eErr) {
-      setStatus("idle");
-      return;
-    }
-
-    setStatus("loading");
-    setErrorMessage("");
-
-    try {
-      const res = await fetch("/api/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nombre: name.trim(), email: email.trim() }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Error al procesar la suscripción.");
-      }
-
-      setStatus("success");
-      setName("");
-      setEmail("");
-      setNameError(null);
-      setEmailError(null);
-      setTimeout(() => setStatus("idle"), 5000);
-    } catch (err: unknown) {
-      console.error(err);
-      setStatus("error");
-      const msg = err instanceof Error ? err.message : "Error al procesar la suscripción.";
-      setErrorMessage(msg);
-      setTimeout(() => setStatus("idle"), 5000);
-    }
-  };
-
   return (
     <footer
       className="relative w-full bg-[#141314] text-[#eeeeee] overflow-hidden flex flex-col justify-between pb-0 select-none"
@@ -215,7 +98,7 @@ export default function FooterSection() {
         paddingTop: "clamp(60px, 8vh, 96px)",
       }}
     >
-      {/* Top 2-Columns Row: Newsletter on left, Contacts on right */}
+      {/* Top 2-Columns Row: Socials on left, Contacts on right */}
       <div
         className="relative z-30 w-full"
         style={{
@@ -224,220 +107,104 @@ export default function FooterSection() {
           paddingTop: "clamp(16px, 2vh, 32px)",
         }}
       >
-        <div className="grid w-full grid-cols-1 items-start gap-12 lg:grid-cols-[1.2fr_0.7fr_1fr] lg:gap-0">
+        <div className="grid w-full grid-cols-1 items-start gap-10 sm:grid-cols-2 sm:gap-8">
 
-          {/* Column 1: Newsletter Form & Status (Width 300px) */}
-          <div className="w-full max-w-[468px]">
-            <h3 className="font-sans text-sm sm:text-base font-medium text-[#ffffff] mb-6 tracking-normal">
-              {lang === "es"
-                ? "No te pierdas las próximas actualizaciones."
-                : "Don't miss our next updates."}
-            </h3>
-
-            <form onSubmit={handleSubmit} noValidate className="w-full">
-              <div className="mb-3">
-                <input
-                  type="text"
-                  placeholder={lang === "es" ? "Nombre" : "Name"}
-                  value={name}
-                  onChange={(e) => handleNameChange(e.target.value)}
-                  onBlur={() => name.trim() && setNameError(validateName(name))}
-                  disabled={status === "loading"}
-                  aria-invalid={Boolean(nameError)}
-                  className={`w-full h-12 px-6 bg-[#202022] border text-sm text-[#ffffff] placeholder:text-[#999999] font-sans focus:outline-none transition-colors rounded-none disabled:opacity-50 ${
-                    nameError ? "border-rose-400/70 focus:border-rose-400" : "border-white/20 focus:border-white/50"
-                  }`}
-                />
-                {nameError && (
-                  <p className="font-sans text-xs text-rose-400 mt-1.5">{nameError}</p>
-                )}
-              </div>
-              <div className="mb-3">
-                <input
-                  type="email"
-                  placeholder={lang === "es" ? "Correo electrónico" : "Email address"}
-                  value={email}
-                  onChange={(e) => handleEmailChange(e.target.value)}
-                  onBlur={() => email.trim() && setEmailError(validateEmail(email))}
-                  required
-                  disabled={status === "loading"}
-                  aria-invalid={Boolean(emailError)}
-                  className={`w-full h-12 px-6 bg-[#202022] border text-sm text-[#ffffff] placeholder:text-[#999999] font-sans focus:outline-none transition-colors rounded-none disabled:opacity-50 ${
-                    emailError ? "border-rose-400/70 focus:border-rose-400" : "border-white/20 focus:border-white/50"
-                  }`}
-                />
-                {emailError && (
-                  <p className="font-sans text-xs text-rose-400 mt-1.5">{emailError}</p>
-                )}
-              </div>
-              <br />
-              <div className="w-full">
-                <InteractiveCtaButton
-                  text={
-                    status === "loading"
-                      ? lang === "es"
-                        ? "ENVIANDO..."
-                        : "SENDING..."
-                      : status === "success"
-                      ? lang === "es"
-                        ? "¡SUSCRITO!"
-                        : "SUBSCRIBED!"
-                      : lang === "es"
-                      ? "SUSCRIBIRSE"
-                      : "SUBSCRIBE"
-                  }
-                  variant="white"
-                  onClick={() => handleSubmit()}
-                />
-              </div>
-
-              {status === "success" && (
-                <p className="font-sans text-xs text-[#e6d4be] mt-2 font-medium">
-                  ¡Gracias por suscribirte! Te hemos enviado la confirmación a tu correo.
-                </p>
-              )}
-
-              {status === "error" && (
-                <p className="font-sans text-xs text-rose-400 mt-2 font-medium">
-                  {errorMessage}
-                </p>
-              )}
-
-              {status === "idle" && (
-                <p className="font-sans text-sm text-[#999999] mt-5">
-                  {lang === "es"
-                    ? "Cancela tu suscripción en cualquier momento."
-                    : "Unsubscribe anytime."}
-                </p>
-              )}
-            </form>
+          {/* Left Column: Clean Social Links (Logo + Name in a row) */}
+          <div className="flex flex-col items-start gap-4">
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-[#aaaaaa]">
+              {lang === "es" ? "Nuestras redes sociales" : "Our social media"}
+            </span>
+            <nav
+              aria-label={lang === "es" ? "Nuestras redes sociales" : "Our social media"}
+              className="flex flex-row flex-wrap items-center gap-x-6 gap-y-3"
+            >
+              {[
+                {
+                  name: "Instagram",
+                  href: "https://www.instagram.com/dcreativo.mx/",
+                  icon: (
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      className="h-[18px] w-[18px] shrink-0"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
+                    </svg>
+                  ),
+                },
+                {
+                  name: "Facebook",
+                  href: "https://www.facebook.com/dcreativo.gerencia",
+                  icon: (
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      className="h-[18px] w-[18px] shrink-0"
+                      aria-hidden="true"
+                    >
+                      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+                    </svg>
+                  ),
+                },
+                {
+                  name: "TikTok",
+                  href: "https://www.tiktok.com/@dcreativo.mx?is_from_webapp=1&sender_device=pc",
+                  icon: (
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      className="h-[18px] w-[18px] shrink-0"
+                      aria-hidden="true"
+                    >
+                      <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z" />
+                    </svg>
+                  ),
+                },
+              ].map((social) => (
+                <a
+                  key={social.name}
+                  href={social.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group/soc inline-flex items-center gap-2.5 text-base sm:text-lg font-sans font-normal tracking-[-0.01em] text-[#ffffff] transition-colors duration-200 hover:text-[#e6d4be]"
+                >
+                  <span className="text-[#eeeeee] transition-colors duration-200 group-hover/soc:text-[#e6d4be]">
+                    {social.icon}
+                  </span>
+                  <span>{social.name}</span>
+                  <ArrowUpRight
+                    className="h-3.5 w-3.5 text-[#e6d4be] opacity-0 transition-all duration-200 group-hover/soc:translate-x-0.5 group-hover/soc:-translate-y-0.5 group-hover/soc:opacity-100"
+                    aria-hidden="true"
+                  />
+                </a>
+              ))}
+            </nav>
           </div>
 
-          {/* Right Column: Bold Editorial Contact & Disruptive Socials */}
-          <div className="flex w-full flex-col space-y-6 lg:col-start-3 lg:w-fit lg:justify-self-end lg:items-end lg:text-right">
-            {/* Larger Contact Details */}
-            <div className="flex flex-col space-y-2.5 font-sans">
+          {/* Right Column: Bold Editorial Contact */}
+          <div className="flex w-full flex-col items-start space-y-4 sm:items-end sm:text-right">
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-[#aaaaaa]">
+              {lang === "es" ? "Contacto" : "Contact"}
+            </span>
+            {/* Prominent Contact Details */}
+            <div className="flex flex-col items-start sm:items-end space-y-2 font-sans">
               <a
                 href="mailto:contact@dcreativo.mx"
-                className="group/mail inline-flex items-center gap-2 text-lg sm:text-2xl lg:text-[26px] font-light tracking-[-0.025em] text-[#ffffff] hover:text-[#e6d4be] transition-colors duration-200"
+                className="group/mail inline-flex items-center gap-2 text-lg sm:text-2xl lg:text-[26px] font-normal tracking-[-0.025em] text-[#ffffff] hover:text-[#e6d4be] transition-colors duration-200 break-all sm:break-normal"
               >
-                <span className="border-b border-white/25 pb-0.5 transition-colors duration-200 group-hover/mail:border-[#e6d4be]">
-                  contact@dcreativo.mx
-                </span>
-                <span className="text-sm text-[#e6d4be] opacity-70 transition-transform duration-200 group-hover/mail:translate-x-0.5 group-hover/mail:-translate-y-0.5">
-                  ↗
-                </span>
+                <span>contact@dcreativo.mx</span>
+                <ArrowUpRight
+                  className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-[#e6d4be] transition-transform duration-200 group-hover/mail:translate-x-0.5 group-hover/mail:-translate-y-0.5"
+                  aria-hidden="true"
+                />
               </a>
               <a
                 href="tel:+529581305305"
-                className="group/tel inline-flex items-center gap-2 lg:justify-end text-lg sm:text-xl lg:text-[22px] font-mono font-normal tracking-[0.04em] text-white/85 hover:text-[#e6d4be] transition-colors duration-200"
+                className="group/tel inline-flex items-center gap-2 sm:justify-end text-lg sm:text-xl lg:text-[22px] font-mono font-normal tracking-[0.04em] text-[#ffffff] hover:text-[#e6d4be] transition-colors duration-200"
               >
                 <span>+52 958 130 5305</span>
               </a>
-            </div>
-
-            <div className="flex flex-col items-start lg:items-end gap-5 pt-1 text-[#999999]">
-              {/* Disruptive Sharp 90° Architectural Social Rows */}
-              <div className="flex flex-wrap items-center gap-2.5">
-                {[
-                  {
-                    label: "IG",
-                    name: "Instagram",
-                    href: "https://www.instagram.com/dcreativo.mx/",
-                  },
-                  {
-                    label: "FB",
-                    name: "Facebook",
-                    href: "https://www.facebook.com/dcreativo.gerencia",
-                  },
-                  {
-                    label: "TT",
-                    name: "TikTok",
-                    href: "https://www.tiktok.com/@dcreativo.mx?is_from_webapp=1&sender_device=pc",
-                  },
-                ].map((social) => (
-                  <a
-                    key={social.label}
-                    href={social.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={social.name}
-                    className="group/soc relative inline-flex items-center gap-2 overflow-hidden rounded-none border border-white/18 bg-[#191819] px-3.5 py-2 font-mono text-[11px] font-medium tracking-[0.18em] uppercase text-white/80 transition-colors duration-200 hover:border-[#e6d4be] hover:text-[#141314]"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 origin-bottom scale-y-0 bg-[#e6d4be] transition-transform duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover/soc:scale-y-100"
-                    />
-                    <span className="relative z-10">{social.name}</span>
-                    <span className="relative z-10 text-[10px] transition-transform duration-200 group-hover/soc:translate-x-0.5 group-hover/soc:-translate-y-0.5">
-                      ↗
-                    </span>
-                  </a>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  togglePalette();
-                  setDSparkKey((k) => k + 1);
-                }}
-                onPointerDown={() => setIsDKeyPressed(true)}
-                onPointerUp={() => setIsDKeyPressed(false)}
-                onPointerLeave={() => setIsDKeyPressed(false)}
-                aria-label={lang === "es" ? "Presiona D para cambiar colores" : "Press D to switch colors"}
-                className="group relative flex flex-col items-center gap-2 font-mono text-[10px] tracking-[0.18em] uppercase text-[#88888a] hover:text-[#e6d4be] transition-colors cursor-pointer select-none"
-              >
-                {/* Sculpted matte-black mechanical keycap (clean, zero LED glow) */}
-                <span className="relative flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#080809] p-[2px] shadow-[inset_0_2px_4px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.06)]">
-                  {/* Keycap body (travels down physically on press) */}
-                  <span
-                    className={`relative z-10 flex h-full w-full items-center justify-center rounded-[10px] bg-gradient-to-b from-[#343438] via-[#202023] to-[#111113] p-[6px] transition-transform duration-100 ease-out ${
-                      isDKeyPressed
-                        ? "translate-y-[2px] scale-[0.97] shadow-[inset_0_1px_1px_rgba(255,255,255,0.14),0_1px_2px_rgba(0,0,0,0.9)]"
-                        : "translate-y-0 scale-100 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2),inset_0_-2px_4px_rgba(0,0,0,0.8),0_2px_4px_rgba(0,0,0,0.9)]"
-                    }`}
-                  >
-                    {/* Concave sculpted top dish */}
-                    <span className="flex h-full w-full items-center justify-center rounded-[7px] bg-gradient-to-b from-[#232326] via-[#2d2d31] to-[#3a3a3f] shadow-[inset_0_3px_6px_rgba(0,0,0,0.65),inset_0_-1px_1px_rgba(255,255,255,0.12)] font-sans text-sm font-semibold tracking-tight text-[#e6d4be]/90 group-hover:text-[#ffffff] transition-colors">
-                      D
-                    </span>
-                  </span>
-
-                  {/* Falling ASCII particles dropped with gravity toward the hands */}
-                  {dSparkKey > 0 && (
-                    <span
-                      key={dSparkKey}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-1/2 top-full z-40"
-                    >
-                      {[
-                        { char: "*", x: -28, y: 120, delay: "0ms" },
-                        { char: "·", x: 18, y: 145, delay: "40ms" },
-                        { char: "+", x: -46, y: 165, delay: "70ms" },
-                        { char: "°", x: 34, y: 130, delay: "90ms" },
-                        { char: "░", x: -8, y: 185, delay: "120ms" },
-                        { char: "✦", x: -62, y: 140, delay: "30ms" },
-                        { char: "·", x: 8, y: 160, delay: "150ms" },
-                      ].map((sp, i) => (
-                        <span
-                          key={i}
-                          className="absolute left-0 top-0 font-mono text-[11px] leading-none text-[#e6d4be] animate-keycap-ascii-fall"
-                          style={
-                            {
-                              "--kx": `${sp.x}px`,
-                              "--ky": `${sp.y}px`,
-                              animationDelay: sp.delay,
-                            } as React.CSSProperties
-                          }
-                        >
-                          {sp.char}
-                        </span>
-                      ))}
-                    </span>
-                  )}
-                </span>
-                <span className="leading-none">{lang === "es" ? "cambiar color" : "switch color"}</span>
-              </button>
             </div>
           </div>
 
@@ -445,10 +212,12 @@ export default function FooterSection() {
       </div>
 
       {/* Middle Section: Michelangelo Hands ASCII Art & Dead-Center Copyright */}
-      <div
-        ref={handsContainerRef}
-        className="relative my-auto h-[260px] w-full overflow-hidden sm:h-[420px] md:h-[480px] lg:h-[clamp(520px,36.1vw,820px)]"
-      >
+      <div className="relative my-auto w-full overflow-hidden sm:h-[420px] md:h-[480px] lg:h-[clamp(520px,36.1vw,820px)]">
+        {/* Shared hands + sparks box so fingertips & lightning dots stay pixel-locked on mobile AND desktop */}
+        <div
+          ref={handsContainerRef}
+          className="relative h-[240px] w-full sm:h-full"
+        >
         {/* Left Hand: Pure white ASCII Art reaching towards center */}
         <div
           ref={leftHandRef}
@@ -483,8 +252,23 @@ export default function FooterSection() {
           }}
         />
 
-        {/* Center Copyright Notice: Shatters outward & reforms on each lightning strike */}
-        <div className="absolute left-1/2 top-[62%] sm:top-[64%] z-20 -translate-x-1/2 -translate-y-1/2 pointer-events-none px-4 py-2 w-[min(88vw,340px)] sm:w-auto">
+        {/* Right Hand: Warm ivory ASCII Art reaching towards center */}
+        <div
+          ref={rightHandRef}
+          className="absolute right-0 top-0 bottom-0 w-[38vw] sm:w-[42vw] md:w-[44vw] pointer-events-auto z-10 origin-right will-change-transform [backface-visibility:hidden]"
+        >
+          <HandsAsciiCanvas
+            imageSrc="/hands-right-tight.png"
+            align="right"
+            color="ivory"
+            cellSize={7.5}
+            className="w-full h-full"
+          />
+        </div>
+        </div>
+
+        {/* Center Copyright Notice: sits below hands on mobile so hands never overlap text; centered on sm+ */}
+        <div className="relative mx-auto mt-2 sm:mt-0 sm:absolute sm:left-1/2 sm:top-[64%] z-30 sm:-translate-x-1/2 sm:-translate-y-1/2 pointer-events-none px-4 py-2 w-[min(92vw,360px)] sm:w-auto">
           <div
             ref={copyrightInnerRef}
             className="footer-copyright-charge space-y-1 text-center font-sans text-xs sm:text-sm sm:whitespace-nowrap opacity-0"
@@ -541,20 +325,6 @@ export default function FooterSection() {
               );
             })}
           </div>
-        </div>
-
-        {/* Right Hand: Warm ivory ASCII Art reaching towards center */}
-        <div
-          ref={rightHandRef}
-          className="absolute right-0 top-0 bottom-0 w-[38vw] sm:w-[42vw] md:w-[44vw] pointer-events-auto z-10 origin-right will-change-transform [backface-visibility:hidden]"
-        >
-          <HandsAsciiCanvas
-            imageSrc="/hands-right-tight.png"
-            align="right"
-            color="ivory"
-            cellSize={7.5}
-            className="w-full h-full"
-          />
         </div>
       </div>
 

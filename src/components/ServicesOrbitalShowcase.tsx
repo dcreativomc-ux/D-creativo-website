@@ -491,7 +491,7 @@ export default function ServicesOrbitalShowcase({
             ref={tabScrollRef}
             role="tablist"
             aria-label={lang === "es" ? "Servicios" : "Services"}
-            className="inline-flex items-center gap-1.5 max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-4 px-1"
+            className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 max-w-full py-3 sm:py-4 px-1"
           >
             {services.map((srv, idx) => {
               const isActive = idx === activeIndex;
@@ -521,7 +521,7 @@ export default function ServicesOrbitalShowcase({
                           }
                       : {}),
                   }}
-                  className={`shrink-0 h-10 px-5 font-sans text-xs sm:text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap cursor-pointer transition-[border-radius,background-color,color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`shrink-0 h-9 sm:h-10 px-3 sm:px-5 font-sans text-[11px] sm:text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap cursor-pointer transition-[border-radius,background-color,color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     inView ? "animate-mario-block-pop" : "opacity-0"
                   } ${
                     adaptive

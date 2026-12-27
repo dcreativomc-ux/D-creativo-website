@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 
 interface PreloaderContextType {
   isLoading: boolean;
@@ -23,6 +23,8 @@ export const usePreloader = () => useContext(PreloaderContext);
 export function PreloaderProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const endTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const replayPreloader = useCallback(() => {
     // Disabled blocking preloader in favor of vertical-line page transition
@@ -33,13 +35,23 @@ export function PreloaderProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const triggerPageTransition = useCallback((callback?: () => void) => {
+    if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    if (endTimerRef.current) clearTimeout(endTimerRef.current);
+
     setIsTransitioning(true);
-    setTimeout(() => {
+    navTimerRef.current = setTimeout(() => {
       if (callback) callback();
-      setTimeout(() => {
+      endTimerRef.current = setTimeout(() => {
         setIsTransitioning(false);
-      }, 600);
-    }, 680);
+      }, 280);
+    }, 230);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      if (endTimerRef.current) clearTimeout(endTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { usePreloader } from "@/context/PreloaderContext";
 
 export default function PageTransitionOverlay() {
@@ -8,32 +8,40 @@ export default function PageTransitionOverlay() {
   const [active, setActive] = useState(false);
   const [phase, setPhase] = useState<"close" | "open">("close");
   const [showMark, setShowMark] = useState(false);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
+    const clearAll = () => {
+      timersRef.current.forEach((t) => clearTimeout(t));
+      timersRef.current = [];
+    };
+
     if (isTransitioning) {
+      clearAll();
       setPhase("close");
       setActive(true);
-      const markIn = setTimeout(() => setShowMark(true), 120);
-      const exitTimer = setTimeout(() => {
-        setShowMark(false);
-        setPhase("open");
-        const hideTimer = setTimeout(() => {
-          setActive(false);
-        }, 560);
-        return () => clearTimeout(hideTimer);
-      }, 680);
-      return () => {
-        clearTimeout(markIn);
-        clearTimeout(exitTimer);
-      };
+      timersRef.current.push(setTimeout(() => setShowMark(true), 60));
+      timersRef.current.push(
+        setTimeout(() => {
+          setShowMark(false);
+          setPhase("open");
+          timersRef.current.push(
+            setTimeout(() => {
+              setActive(false);
+            }, 300)
+          );
+        }, 250)
+      );
     }
+
+    return clearAll;
   }, [isTransitioning]);
 
   const columns = Array.from({ length: 24 });
 
   return (
     <div
-      className={`pointer-events-none fixed inset-0 z-[9999] transition-opacity duration-200 ${
+      className={`pointer-events-none fixed inset-0 z-[9999] transition-opacity duration-150 ${
         active ? "opacity-100" : "opacity-0"
       }`}
       aria-hidden="true"
@@ -42,7 +50,7 @@ export default function PageTransitionOverlay() {
         {columns.map((_, i) => {
           const isEven = i % 2 === 0;
           const pairIdx = Math.floor(i / 2);
-          const delayMs = isEven ? pairIdx * 16 : 85 + pairIdx * 16;
+          const delayMs = isEven ? pairIdx * 7 : 38 + pairIdx * 7;
 
           const origin =
             phase === "close"
@@ -56,7 +64,7 @@ export default function PageTransitionOverlay() {
           return (
             <div
               key={i}
-              className={`${i >= 12 ? "hidden md:block " : ""}h-full w-[calc(100%+1px)] md:w-full bg-[#e6d4be] md:border-x md:border-[#141314]/10 border-y-[3px] border-y-[#141314] transition-transform duration-[480ms]`}
+              className={`${i >= 12 ? "hidden md:block " : ""}h-full w-[calc(100%+1px)] md:w-full bg-[#e6d4be] md:border-x md:border-[#141314]/10 border-y-[3px] border-y-[#141314] will-change-transform transition-transform duration-[240ms]`}
               style={{
                 transformOrigin: origin,
                 transform: active && phase === "close" ? "scaleY(1)" : "scaleY(0)",
@@ -70,7 +78,7 @@ export default function PageTransitionOverlay() {
 
       {/* Centered editorial mark when teeth interlock */}
       <div
-        className={`absolute inset-0 flex items-center justify-center transition-all duration-200 ease-out ${
+        className={`absolute inset-0 flex items-center justify-center transition-all duration-150 ease-out will-change-transform ${
           showMark ? "opacity-100 scale-100" : "opacity-0 scale-95"
         }`}
       >

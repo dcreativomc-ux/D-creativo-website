@@ -73,6 +73,12 @@ export default function Header() {
   );
   const targetNavIdx = hoveredNavIdx !== null ? hoveredNavIdx : activeNavIdx;
 
+  // Prefetch main routes so page switches are instant
+  useEffect(() => {
+    NAV_ITEMS.forEach((item) => router.prefetch(item.href));
+    SERVICES.forEach((s) => router.prefetch(`/servicios/${s.slug}`));
+  }, [router]);
+
   useEffect(() => {
     const listEl = navListRef.current;
     if (!listEl) return;

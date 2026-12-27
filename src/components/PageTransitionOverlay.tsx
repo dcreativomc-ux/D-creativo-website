@@ -20,7 +20,7 @@ export default function PageTransitionOverlay() {
       clearAll();
       setPhase("close");
       setActive(true);
-      timersRef.current.push(setTimeout(() => setShowMark(true), 60));
+      timersRef.current.push(setTimeout(() => setShowMark(true), 120));
       timersRef.current.push(
         setTimeout(() => {
           setShowMark(false);
@@ -28,9 +28,9 @@ export default function PageTransitionOverlay() {
           timersRef.current.push(
             setTimeout(() => {
               setActive(false);
-            }, 300)
+            }, 560)
           );
-        }, 250)
+        }, 620)
       );
     }
 
@@ -50,7 +50,7 @@ export default function PageTransitionOverlay() {
         {columns.map((_, i) => {
           const isEven = i % 2 === 0;
           const pairIdx = Math.floor(i / 2);
-          const delayMs = isEven ? pairIdx * 7 : 38 + pairIdx * 7;
+          const delayMs = isEven ? pairIdx * 16 : 85 + pairIdx * 16;
 
           const origin =
             phase === "close"
@@ -64,7 +64,7 @@ export default function PageTransitionOverlay() {
           return (
             <div
               key={i}
-              className={`${i >= 12 ? "hidden md:block " : ""}h-full w-[calc(100%+1px)] md:w-full bg-[#e6d4be] md:border-x md:border-[#141314]/10 border-y-[3px] border-y-[#141314] will-change-transform transition-transform duration-[240ms]`}
+              className={`${i >= 12 ? "hidden md:block " : ""}h-full w-[calc(100%+1px)] md:w-full bg-[#e6d4be] md:border-x md:border-[#141314]/10 border-y-[3px] border-y-[#141314] will-change-transform transition-transform duration-[480ms]`}
               style={{
                 transformOrigin: origin,
                 transform: active && phase === "close" ? "scaleY(1)" : "scaleY(0)",

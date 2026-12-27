@@ -39,12 +39,13 @@ export function PreloaderProvider({ children }: { children: React.ReactNode }) {
     if (endTimerRef.current) clearTimeout(endTimerRef.current);
 
     setIsTransitioning(true);
+    // Navigate early behind the closing curtain so the new page renders while teeth close
     navTimerRef.current = setTimeout(() => {
       if (callback) callback();
       endTimerRef.current = setTimeout(() => {
         setIsTransitioning(false);
-      }, 280);
-    }, 230);
+      }, 420);
+    }, 320);
   }, []);
 
   useEffect(() => {

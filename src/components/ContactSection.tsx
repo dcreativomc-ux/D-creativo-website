@@ -1,30 +1,224 @@
 "use client";
 
-import Image from "next/image";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { Loader2 } from "lucide-react";
+import SocialParticleChamber from "@/components/SocialParticleChamber";
+import { useLanguage } from "@/context/LanguageContext";
+
+const NAME_REGEX = /^[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ\s'-]+$/;
+const EMAIL_REGEX =
+  /^[a-zA-Z0-9](?:[a-zA-Z0-9._%+-]*[a-zA-Z0-9])?@(?:(?=[a-zA-Z0-9-]*[a-zA-Z])[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
+
+function sanitizePlainText(value: string, maxLen: number): string {
+  return value
+    .replace(/[<>]/g, "")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .slice(0, maxLen);
+}
+
+function sanitizePhone(value: string): string {
+  return value.replace(/[^0-9+\s()-]/g, "").slice(0, 22);
+}
+
+function validateName(value: string, lang: "es" | "en"): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return lang === "es" ? "Ingresa tu nombre." : "Enter your name.";
+  if (!NAME_REGEX.test(trimmed)) {
+    return lang === "es" ? "Solo letras y espacios." : "Letters and spaces only.";
+  }
+  if (trimmed.length < 2) {
+    return lang === "es" ? "Mínimo 2 letras." : "At least 2 characters.";
+  }
+  return null;
+}
+
+function validatePhone(value: string, lang: "es" | "en"): string | null {
+  const digits = value.replace(/\D/g, "");
+  if (!digits) return lang === "es" ? "Ingresa tu teléfono." : "Enter your phone.";
+  if (digits.length < 10 || digits.length > 15) {
+    return lang === "es" ? "10 a 15 dígitos." : "10 to 15 digits.";
+  }
+  return null;
+}
+
+function validateEmail(value: string, lang: "es" | "en"): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return lang === "es" ? "Ingresa tu correo." : "Enter your email.";
+  if (!EMAIL_REGEX.test(trimmed)) {
+    return lang === "es" ? "Correo inválido." : "Invalid email address.";
+  }
+  return null;
+}
+
+function validateMessage(value: string, lang: "es" | "en"): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return lang === "es" ? "Cuéntanos brevemente tu idea." : "Tell us briefly about your idea.";
+  if (trimmed.length < 10) {
+    return lang === "es" ? "Al menos 10 caracteres." : "At least 10 characters.";
+  }
+  return null;
+}
+
+type FieldName = "nombre" | "telefono" | "email" | "mensaje";
 
 export default function ContactSection() {
+  const { lang } = useLanguage();
+
+  const [entered, setEntered] = useState(false);
+  const [focusedField, setFocusedField] = useState<FieldName | null>(null);
   const [formData, setFormData] = useState({
     nombre: "",
-    apellido: "",
+    telefono: "",
     email: "",
-    empresa: "",
-    servicio: "",
     mensaje: "",
+  });
+
+  const [errors, setErrors] = useState<Record<FieldName, string | null>>({
+    nombre: null,
+    telefono: null,
+    email: null,
+    mensaje: null,
+  });
+
+  const [touched, setTouched] = useState<Record<FieldName, boolean>>({
+    nombre: false,
+    telefono: false,
+    email: false,
+    mensaje: false,
   });
 
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [feedbackMessage, setFeedbackMessage] = useState("");
+  const [emailCopied, setEmailCopied] = useState(false);
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
-  ) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const magneticBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  // Smooth staggered reveal on mount
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setEntered(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  // Auto-grow single-line editorial textarea smoothly
+  const resizeTextarea = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(180, Math.max(40, el.scrollHeight))}px`;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleMagneticMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const el = magneticBtnRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const dx = (e.clientX - (rect.left + rect.width * 0.5)) / (rect.width * 0.5);
+    const dy = (e.clientY - (rect.top + rect.height * 0.5)) / (rect.height * 0.5);
+    el.style.transform = `translate3d(${dx * 8}px, ${dy * 5}px, 0)`;
+  };
+
+  const handleMagneticLeave = () => {
+    const el = magneticBtnRef.current;
+    if (!el) return;
+    el.style.transform = "translate3d(0px, 0px, 0)";
+  };
+
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText("contact@dcreativo.mx");
+      setEmailCopied(true);
+      setTimeout(() => setEmailCopied(false), 2000);
+    } catch {
+      window.location.href = "mailto:contact@dcreativo.mx";
+    }
+  };
+
+  const runValidator = (field: FieldName, value: string): string | null => {
+    switch (field) {
+      case "nombre":
+        return validateName(value, lang);
+      case "telefono":
+        return validatePhone(value, lang);
+      case "email":
+        return validateEmail(value, lang);
+      case "mensaje":
+        return validateMessage(value, lang);
+    }
+  };
+
+  const handleFieldChange = (field: FieldName, rawValue: string) => {
+    let clean = rawValue;
+    if (field === "nombre") clean = sanitizePlainText(rawValue, 80);
+    else if (field === "telefono") clean = sanitizePhone(rawValue);
+    else if (field === "email") clean = sanitizePlainText(rawValue, 120).replace(/\s/g, "");
+    else if (field === "mensaje") clean = sanitizePlainText(rawValue, 2000);
+
+    setFormData((prev) => ({ ...prev, [field]: clean }));
+
+    if (!clean.trim()) {
+      setErrors((prev) => ({ ...prev, [field]: null }));
+      return;
+    }
+
+    if (touched[field] || errors[field]) {
+      setErrors((prev) => {
+        const next = {
+          ...prev,
+          [field]: runValidator(field, clean),
+        };
+        if (field === "telefono" && !next.telefono && !formData.email.trim()) {
+          next.email = null;
+        }
+        if (field === "email" && !next.email && !formData.telefono.trim()) {
+          next.telefono = null;
+        }
+        return next;
+      });
+    }
+  };
+
+  const handleBlur = (field: FieldName) => {
+    setFocusedField((prev) => (prev === field ? null : prev));
+    if (!formData[field].trim()) {
+      setErrors((prev) => ({ ...prev, [field]: null }));
+      return;
+    }
+    setTouched((prev) => ({ ...prev, [field]: true }));
+    setErrors((prev) => ({ ...prev, [field]: runValidator(field, formData[field]) }));
+  };
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+
+    const hasPhone = Boolean(formData.telefono.trim());
+    const hasEmail = Boolean(formData.email.trim());
+    const missingContactMsg =
+      lang === "es"
+        ? "Ingresa tu teléfono o tu correo."
+        : "Enter your phone or email.";
+
+    const nextErrors: Record<FieldName, string | null> = {
+      nombre: validateName(formData.nombre, lang),
+      telefono: !hasPhone && !hasEmail
+        ? missingContactMsg
+        : hasPhone
+          ? validatePhone(formData.telefono, lang)
+          : null,
+      email: !hasPhone && !hasEmail
+        ? missingContactMsg
+        : hasEmail
+          ? validateEmail(formData.email, lang)
+          : null,
+      mensaje: validateMessage(formData.mensaje, lang),
+    };
+
+    setTouched({ nombre: true, telefono: true, email: true, mensaje: true });
+    setErrors(nextErrors);
+
+    if (Object.values(nextErrors).some(Boolean)) {
+      setStatus("idle");
+      return;
+    }
+
     setStatus("loading");
     setFeedbackMessage("");
 
@@ -32,194 +226,438 @@ export default function ContactSection() {
       const response = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          nombre: formData.nombre.trim(),
+          telefono: formData.telefono.trim(),
+          email: formData.email.trim(),
+          mensaje: formData.mensaje.trim(),
+        }),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || "Ocurrió un error al enviar tu mensaje.");
+        throw new Error(
+          data.error ||
+            (lang === "es"
+              ? "No pudimos enviar tu mensaje."
+              : "Could not send your message.")
+        );
       }
 
       setStatus("success");
-      setFeedbackMessage("¡Mensaje recibido! Nos pondremos en contacto contigo a la brevedad.");
-      setFormData({
-        nombre: "",
-        apellido: "",
-        email: "",
-        empresa: "",
-        servicio: "",
-        mensaje: "",
-      });
+      setFormData({ nombre: "", telefono: "", email: "", mensaje: "" });
+      setTouched({ nombre: false, telefono: false, email: false, mensaje: false });
+      setErrors({ nombre: null, telefono: null, email: null, mensaje: null });
+      if (textareaRef.current) textareaRef.current.style.height = "40px";
     } catch (err: unknown) {
       console.error(err);
       setStatus("error");
-      const msg = err instanceof Error ? err.message : "Error al enviar el mensaje. Inténtalo de nuevo.";
-      setFeedbackMessage(msg);
+      setFeedbackMessage(
+        err instanceof Error
+          ? err.message
+          : lang === "es"
+            ? "Error al enviar. Inténtalo de nuevo."
+            : "Error sending. Please try again."
+      );
     }
   };
 
+  const isFieldLifted = (field: FieldName) =>
+    focusedField === field || formData[field].length > 0;
+
+  const ctaLabel =
+    status === "loading"
+      ? lang === "es"
+        ? "Enviando..."
+        : "Sending..."
+      : lang === "es"
+        ? "Enviar mensaje"
+        : "Send message";
+
   return (
     <section
-      className="min-h-[100svh] bg-[#e6d4be] px-5 pb-10 pt-24 text-[#141314] sm:px-7 sm:pt-28 lg:px-8"
-      style={{ paddingTop: "124px" }}
+      aria-label={lang === "es" ? "Contacto D-CREATIVO" : "Contact D-CREATIVO"}
+      className="relative z-10 min-h-[100svh] w-full bg-[#141314] text-[#eeeeee] shadow-[0_28px_70px_rgba(0,0,0,0.55)]"
     >
-      <div className="grid gap-10 xl:min-h-[calc(100svh-164px)] xl:grid-cols-[minmax(320px,0.7fr)_1.3fr] xl:gap-16">
-        <div className="relative min-h-[360px] overflow-hidden sm:min-h-[500px] xl:min-h-0">
-          <Image
-            src="/contact.png"
-            alt="Retrato del equipo D-CREATIVO"
-            fill
-            priority
-            sizes="(min-width: 1024px) 35vw, 100vw"
-            className="object-cover object-center"
-          />
+      <div
+        className="mx-auto grid min-h-[100svh] w-full max-w-[1680px] grid-cols-1 lg:grid-cols-[1.06fr_0.94fr] items-center gap-4 sm:gap-8 lg:gap-12"
+        style={{
+          paddingLeft: "clamp(16px, 3vw, 56px)",
+          paddingRight: "clamp(20px, 4vw, 72px)",
+        }}
+      >
+        {/* ═══ LEFT COLUMN: Seamless 3D Social Particle Chamber ═══ */}
+        <div className="relative flex items-center justify-center pt-20 sm:pt-24 lg:pt-12 pb-0 lg:pb-6">
+          <div className="relative h-[46svh] min-h-[340px] max-h-[460px] sm:h-[58svh] sm:max-h-[560px] lg:h-[calc(100svh-80px)] lg:max-h-none w-full">
+            <SocialParticleChamber />
+          </div>
         </div>
 
-        <div className="grid content-start gap-x-10 gap-y-14 lg:grid-cols-[0.8fr_1.2fr] lg:grid-rows-[auto_1fr] lg:gap-x-16">
-          <h1 className="font-[family-name:var(--font-dm-serif-display)] text-6xl leading-[0.88] tracking-[-0.06em] sm:text-7xl lg:text-[76px]">
-            Hablemos.
-          </h1>
+        {/* ═══ RIGHT COLUMN: Awwwards-Style Minimal Underline Form + Magnetic Kinetic CTA ═══ */}
+        <div className="flex flex-col justify-center pb-20 pt-2 sm:pb-24 lg:py-24">
+          <div className="w-full max-w-[540px] mx-auto lg:mx-0">
+            {/* Clean Sculptural Headline with Staggered Clip-Mask Reveal */}
+            <h1 className="font-sans text-4xl sm:text-5xl xl:text-[64px] font-normal tracking-[-0.045em] leading-[0.98] text-[#ffffff]">
+              <span className="block overflow-hidden pb-1">
+                <span
+                  className="block transition-transform duration-1000 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                  style={{ transform: entered ? "translateY(0%)" : "translateY(110%)" }}
+                >
+                  {lang === "es" ? "Hablemos" : "Let's talk"}
+                </span>
+              </span>
+              <span className="block overflow-hidden pb-1">
+                <span
+                  className="block text-[#e6d4be] transition-transform duration-1000 delay-100 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                  style={{ transform: entered ? "translateY(0%)" : "translateY(110%)" }}
+                >
+                  {lang === "es" ? "de tu idea." : "about it."}
+                </span>
+              </span>
+            </h1>
 
-          <div className="max-w-xl">
-            <p className="font-[family-name:var(--font-dm-serif-display)] text-3xl leading-[1.08] tracking-[-0.035em] sm:text-4xl">
-              Cuéntanos sobre tu proyecto. Completa el formulario y nos pondremos en contacto contigo.
-            </p>
-          </div>
+            {status === "success" ? (
+              /* Fluid Typographic Confirmation State */
+              <div className="mt-14 space-y-8">
+                <div className="flex items-center gap-4">
+                  <svg
+                    viewBox="0 0 32 32"
+                    className="h-8 w-8 stroke-[#e6d4be] fill-none stroke-[1.4]"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 16.5L13 23.5L26 9.5" />
+                  </svg>
+                  <p className="font-sans text-2xl sm:text-3xl font-normal tracking-[-0.03em] text-white">
+                    {lang === "es" ? "Mensaje recibido." : "Message received."}
+                  </p>
+                </div>
 
-          <aside className="self-end font-sans text-base leading-6 text-[#141314]/70">
-            <p>
-              Email:{" "}
-              <a
-                className="underline underline-offset-4 hover:text-[#141314] transition-colors"
-                href="mailto:contact@dcreativo.mx"
+                <p className="max-w-[380px] font-sans text-sm leading-relaxed text-white/55">
+                  {lang === "es"
+                    ? "Gracias por escribirnos. Te respondemos muy pronto."
+                    : "Thanks for reaching out. We'll reply very soon."}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => setStatus("idle")}
+                  className="group inline-flex cursor-pointer items-center gap-3 font-mono text-[11px] tracking-[0.22em] uppercase text-[#e6d4be] transition-opacity hover:opacity-80"
+                >
+                  <span className="h-[1px] w-6 bg-[#e6d4be] transition-all duration-300 group-hover:w-10" />
+                  <span>{lang === "es" ? "Enviar otro" : "Send another"}</span>
+                </button>
+              </div>
+            ) : (
+              /* Pure Underline-Only Editorial Form (Zero Boxes, Zero Clutter) */
+              <form
+                onSubmit={handleSubmit}
+                noValidate
+                className="mt-11 sm:mt-14 space-y-9"
               >
-                contact@dcreativo.mx
-              </a>
-            </p>
-            <p>
-              Tel:{" "}
+                {/* 01 · Nombre */}
+                <div className="relative">
+                  <label
+                    htmlFor="contact-nombre"
+                    className={`pointer-events-none absolute left-0 top-2.5 origin-left transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                      isFieldLifted("nombre")
+                        ? "-translate-y-6 font-mono text-[10px] tracking-[0.22em] uppercase text-[#e6d4be]"
+                        : "translate-y-0 font-sans text-base sm:text-lg font-normal text-white/35"
+                    }`}
+                  >
+                    {lang === "es" ? "Tu nombre" : "Your name"}
+                  </label>
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute right-0 top-3 font-mono text-[10px] tracking-[0.18em] transition-colors duration-300 ${
+                      focusedField === "nombre" ? "text-[#e6d4be]" : "text-white/20"
+                    }`}
+                  >
+                    01
+                  </span>
+                  <input
+                    id="contact-nombre"
+                    name="nombre"
+                    type="text"
+                    autoComplete="name"
+                    required
+                    value={formData.nombre}
+                    onFocus={() => setFocusedField("nombre")}
+                    onChange={(e) => handleFieldChange("nombre", e.target.value)}
+                    onBlur={() => handleBlur("nombre")}
+                    disabled={status === "loading"}
+                    aria-invalid={Boolean(errors.nombre)}
+                    className="w-full bg-transparent pb-3 pt-2 pr-8 font-sans text-base sm:text-lg font-normal text-white outline-none disabled:opacity-50"
+                  />
+                  {/* Hairline Track + Animated Focus Sweep */}
+                  <div className="relative h-[1px] w-full bg-white/14 overflow-hidden">
+                    <span
+                      className={`absolute inset-0 origin-left transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] ${
+                        errors.nombre
+                          ? "scale-x-100 bg-rose-400"
+                          : focusedField === "nombre"
+                            ? "scale-x-100 bg-[#e6d4be]"
+                            : formData.nombre.trim()
+                              ? "scale-x-100 bg-white/35"
+                              : "scale-x-0 bg-[#e6d4be]"
+                      }`}
+                    />
+                  </div>
+                  {errors.nombre && (
+                    <p className="mt-2 font-mono text-[10px] tracking-[0.06em] text-rose-400">
+                      {errors.nombre}
+                    </p>
+                  )}
+                </div>
+
+                {/* 02 & 03 · Teléfono + Email */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-9">
+                  {/* 02 · Teléfono */}
+                  <div className="relative">
+                    <label
+                      htmlFor="contact-telefono"
+                      className={`pointer-events-none absolute left-0 top-2.5 origin-left transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                        isFieldLifted("telefono")
+                          ? "-translate-y-6 font-mono text-[10px] tracking-[0.22em] uppercase text-[#e6d4be]"
+                          : "translate-y-0 font-sans text-base sm:text-lg font-normal text-white/35"
+                      }`}
+                    >
+                      {lang === "es" ? "Teléfono" : "Phone"}
+                    </label>
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute right-0 top-3 font-mono text-[10px] tracking-[0.18em] transition-colors duration-300 ${
+                        focusedField === "telefono" ? "text-[#e6d4be]" : "text-white/20"
+                      }`}
+                    >
+                      02
+                    </span>
+                    <input
+                      id="contact-telefono"
+                      name="telefono"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={formData.telefono}
+                      onFocus={() => setFocusedField("telefono")}
+                      onChange={(e) => handleFieldChange("telefono", e.target.value)}
+                      onBlur={() => handleBlur("telefono")}
+                      disabled={status === "loading"}
+                      aria-invalid={Boolean(errors.telefono)}
+                      className="w-full bg-transparent pb-3 pt-2 pr-8 font-sans text-base sm:text-lg font-normal text-white outline-none disabled:opacity-50"
+                    />
+                    <div className="relative h-[1px] w-full bg-white/14 overflow-hidden">
+                      <span
+                        className={`absolute inset-0 origin-left transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] ${
+                          errors.telefono
+                            ? "scale-x-100 bg-rose-400"
+                            : focusedField === "telefono"
+                              ? "scale-x-100 bg-[#e6d4be]"
+                              : formData.telefono.trim()
+                                ? "scale-x-100 bg-white/35"
+                                : "scale-x-0 bg-[#e6d4be]"
+                        }`}
+                      />
+                    </div>
+                    {errors.telefono && (
+                      <p className="mt-2 font-mono text-[10px] tracking-[0.06em] text-rose-400">
+                        {errors.telefono}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* 03 · Email */}
+                  <div className="relative">
+                    <label
+                      htmlFor="contact-email"
+                      className={`pointer-events-none absolute left-0 top-2.5 origin-left transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                        isFieldLifted("email")
+                          ? "-translate-y-6 font-mono text-[10px] tracking-[0.22em] uppercase text-[#e6d4be]"
+                          : "translate-y-0 font-sans text-base sm:text-lg font-normal text-white/35"
+                      }`}
+                    >
+                      Email
+                    </label>
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute right-0 top-3 font-mono text-[10px] tracking-[0.18em] transition-colors duration-300 ${
+                        focusedField === "email" ? "text-[#e6d4be]" : "text-white/20"
+                      }`}
+                    >
+                      03
+                    </span>
+                    <input
+                      id="contact-email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      value={formData.email}
+                      onFocus={() => setFocusedField("email")}
+                      onChange={(e) => handleFieldChange("email", e.target.value)}
+                      onBlur={() => handleBlur("email")}
+                      disabled={status === "loading"}
+                      aria-invalid={Boolean(errors.email)}
+                      className="w-full bg-transparent pb-3 pt-2 pr-8 font-sans text-base sm:text-lg font-normal text-white outline-none disabled:opacity-50"
+                    />
+                    <div className="relative h-[1px] w-full bg-white/14 overflow-hidden">
+                      <span
+                        className={`absolute inset-0 origin-left transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] ${
+                          errors.email
+                            ? "scale-x-100 bg-rose-400"
+                            : focusedField === "email"
+                              ? "scale-x-100 bg-[#e6d4be]"
+                              : formData.email.trim()
+                                ? "scale-x-100 bg-white/35"
+                                : "scale-x-0 bg-[#e6d4be]"
+                        }`}
+                      />
+                    </div>
+                    {errors.email && (
+                      <p className="mt-2 font-mono text-[10px] tracking-[0.06em] text-rose-400">
+                        {errors.email}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* 04 · Mensaje (Auto-growing clean underline) */}
+                <div className="relative">
+                  <label
+                    htmlFor="contact-mensaje"
+                    className={`pointer-events-none absolute left-0 top-2.5 origin-left transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                      isFieldLifted("mensaje")
+                        ? "-translate-y-6 font-mono text-[10px] tracking-[0.22em] uppercase text-[#e6d4be]"
+                        : "translate-y-0 font-sans text-base sm:text-lg font-normal text-white/35"
+                    }`}
+                  >
+                    {lang === "es" ? "Cuéntanos tu proyecto" : "Tell us about your project"}
+                  </label>
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute right-0 top-3 font-mono text-[10px] tracking-[0.18em] transition-colors duration-300 ${
+                      focusedField === "mensaje" ? "text-[#e6d4be]" : "text-white/20"
+                    }`}
+                  >
+                    04
+                  </span>
+                  <textarea
+                    ref={textareaRef}
+                    id="contact-mensaje"
+                    name="mensaje"
+                    rows={1}
+                    required
+                    value={formData.mensaje}
+                    onFocus={() => setFocusedField("mensaje")}
+                    onChange={(e) => {
+                      handleFieldChange("mensaje", e.target.value);
+                      resizeTextarea(e.target);
+                    }}
+                    onBlur={() => handleBlur("mensaje")}
+                    disabled={status === "loading"}
+                    aria-invalid={Boolean(errors.mensaje)}
+                    className="block w-full resize-none overflow-hidden bg-transparent pb-3 pt-2 pr-8 font-sans text-base sm:text-lg font-normal leading-relaxed text-white outline-none disabled:opacity-50"
+                  />
+                  <div className="relative h-[1px] w-full bg-white/14 overflow-hidden">
+                    <span
+                      className={`absolute inset-0 origin-left transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] ${
+                        errors.mensaje
+                          ? "scale-x-100 bg-rose-400"
+                          : focusedField === "mensaje"
+                            ? "scale-x-100 bg-[#e6d4be]"
+                            : formData.mensaje.trim()
+                              ? "scale-x-100 bg-white/35"
+                              : "scale-x-0 bg-[#e6d4be]"
+                      }`}
+                    />
+                  </div>
+                  {errors.mensaje && (
+                    <p className="mt-2 font-mono text-[10px] tracking-[0.06em] text-rose-400">
+                      {errors.mensaje}
+                    </p>
+                  )}
+                </div>
+
+                {status === "error" && (
+                  <p className="font-mono text-xs text-rose-400">{feedbackMessage}</p>
+                )}
+
+                {/* ═══ MAGNETIC EDITORIAL SLOT-ROLL CTA ═══ */}
+                <div className="pt-4">
+                  <button
+                    ref={magneticBtnRef}
+                    type="submit"
+                    disabled={status === "loading"}
+                    onPointerMove={handleMagneticMove}
+                    onPointerLeave={handleMagneticLeave}
+                    className="group/send relative flex w-full cursor-pointer items-center justify-between py-4 text-left transition-transform duration-300 ease-out disabled:cursor-not-allowed disabled:opacity-55"
+                  >
+                    {/* Dual-Layer Vertical Slot-Roll Text */}
+                    <span className="relative block h-[1.35em] overflow-hidden font-sans text-2xl sm:text-[30px] font-normal tracking-[-0.03em] leading-[1.35]">
+                      <span className="block text-white transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover/send:-translate-y-full">
+                        {ctaLabel}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="block text-[#e6d4be] transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover/send:-translate-y-full"
+                      >
+                        {ctaLabel}
+                      </span>
+                    </span>
+
+                    {/* Morphing Long Architectural Arrow */}
+                    <span className="relative flex items-center text-white/75 transition-colors duration-300 group-hover/send:text-[#e6d4be]">
+                      {status === "loading" ? (
+                        <Loader2 className="h-5 w-5 animate-spin text-[#e6d4be]" />
+                      ) : (
+                        <svg
+                          viewBox="0 0 64 16"
+                          className="h-4 w-14 sm:w-16 fill-none stroke-current stroke-[1.15] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/send:translate-x-2"
+                          aria-hidden="true"
+                        >
+                          <path d="M0 8H61" />
+                          <path d="M54 1.5L61 8L54 14.5" />
+                        </svg>
+                      )}
+                    </span>
+
+                    {/* Sweeping Gold Hairline Beneath CTA */}
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full bg-white/15"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full origin-left scale-x-0 bg-[#e6d4be] transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover/send:scale-x-100"
+                    />
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Quiet Minimal Direct Links (Zero Boxes) */}
+            <div className="mt-12 flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-[11px] tracking-[0.08em] text-white/35">
+              <button
+                type="button"
+                onClick={handleCopyEmail}
+                className="cursor-pointer transition-colors hover:text-[#e6d4be]"
+              >
+                {emailCopied
+                  ? lang === "es"
+                    ? "contact@dcreativo.mx · copiado"
+                    : "contact@dcreativo.mx · copied"
+                  : "contact@dcreativo.mx"}
+              </button>
+              <span aria-hidden="true" className="text-white/15">
+                /
+              </span>
               <a
-                className="underline underline-offset-4 hover:text-[#141314] transition-colors"
                 href="tel:+529581305305"
+                className="transition-colors hover:text-[#e6d4be]"
               >
                 +52 958 130 5305
               </a>
-            </p>
-            <p>Proyectos, colaboraciones e ideas que merecen existir.</p>
-          </aside>
-
-          <form className="w-full" onSubmit={handleSubmit}>
-            <h2 className="text-4xl tracking-[-0.045em] sm:text-5xl">Envía un mensaje</h2>
-
-            <div className="mt-9 grid gap-x-7 gap-y-8 sm:grid-cols-2">
-              <input
-                required
-                name="nombre"
-                value={formData.nombre}
-                onChange={handleChange}
-                placeholder="Nombre*"
-                disabled={status === "loading"}
-                className="border-b border-[#141314]/35 bg-transparent pb-2.5 text-base outline-none placeholder:text-[#141314]/55 focus:border-[#141314] disabled:opacity-60"
-              />
-              <input
-                required
-                name="apellido"
-                value={formData.apellido}
-                onChange={handleChange}
-                placeholder="Apellido*"
-                disabled={status === "loading"}
-                className="border-b border-[#141314]/35 bg-transparent pb-2.5 text-base outline-none placeholder:text-[#141314]/55 focus:border-[#141314] disabled:opacity-60"
-              />
-              <input
-                required
-                name="email"
-                type="email"
-                value={formData.email}
-                onChange={handleChange}
-                placeholder="Email*"
-                disabled={status === "loading"}
-                className="border-b border-[#141314]/35 bg-transparent pb-2.5 text-base outline-none placeholder:text-[#141314]/55 focus:border-[#141314] disabled:opacity-60"
-              />
-              <input
-                name="empresa"
-                value={formData.empresa}
-                onChange={handleChange}
-                placeholder="Empresa"
-                disabled={status === "loading"}
-                className="border-b border-[#141314]/35 bg-transparent pb-2.5 text-base outline-none placeholder:text-[#141314]/55 focus:border-[#141314] disabled:opacity-60"
-              />
-              <select
-                required
-                name="servicio"
-                value={formData.servicio}
-                onChange={handleChange}
-                disabled={status === "loading"}
-                className="col-span-full border-b border-[#141314]/35 bg-transparent pb-2.5 text-base text-[#141314] outline-none focus:border-[#141314] disabled:opacity-60"
-              >
-                <option value="" disabled className="text-[#141314]/55">
-                  Selecciona un servicio*
-                </option>
-                <option value="produccion-audiovisual">Producción audiovisual</option>
-                <option value="marketing-comunicacion">Marketing y comunicación</option>
-                <option value="desarrollo-web">Desarrollo web</option>
-                <option value="soluciones-impresas">Soluciones impresas</option>
-                <option value="consultoria-legal">Consultoría legal de marca</option>
-                <option value="otro">Otro proyecto</option>
-              </select>
-              <textarea
-                required
-                name="mensaje"
-                value={formData.mensaje}
-                onChange={handleChange}
-                placeholder="Cuéntanos más sobre lo que necesitas*"
-                rows={4}
-                disabled={status === "loading"}
-                className="col-span-full resize-none border-b border-[#141314]/35 bg-transparent pb-2.5 text-base outline-none placeholder:text-[#141314]/55 focus:border-[#141314] disabled:opacity-60"
-              />
             </div>
-
-            {/* Feedback alert banner */}
-            {status === "success" && (
-              <div className="mt-6 border border-[#141314] bg-[#141314] p-4 text-sm font-sans text-[#e6d4be] shadow-md animate-fade-in">
-                <p className="font-semibold">{feedbackMessage}</p>
-                <p className="text-xs text-[#ffffff]/80 mt-1">Revisa tu bandeja de entrada o spam para cualquier seguimiento.</p>
-              </div>
-            )}
-
-            {status === "error" && (
-              <div className="mt-6 border border-red-800 bg-red-950/20 p-4 text-sm font-sans text-red-900 shadow-md">
-                <p className="font-semibold">{feedbackMessage}</p>
-                <p className="text-xs text-[#141314]/70 mt-1">
-                  También puedes escribirnos directamente a{" "}
-                  <a href="mailto:contact@dcreativo.mx" className="underline font-bold">
-                    contact@dcreativo.mx
-                  </a>
-                </p>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={status === "loading"}
-              className="mt-10 flex w-full items-center justify-center gap-4 bg-[#141314] px-5 py-3 font-mono text-sm font-bold tracking-[0.08em] text-[#ffffff] transition-all hover:bg-[#ffffff] hover:text-[#141314] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {status === "loading" ? (
-                <>
-                  ENVIANDO...
-                  <span className="inline-block animate-spin text-base">⚹</span>
-                </>
-              ) : status === "success" ? (
-                <>
-                  ENVIAR OTRO MENSAJE <span className="text-lg leading-none">+</span>
-                </>
-              ) : (
-                <>
-                  ENVIAR MENSAJE <span className="text-lg leading-none">+</span>
-                </>
-              )}
-            </button>
-          </form>
+          </div>
         </div>
       </div>
     </section>

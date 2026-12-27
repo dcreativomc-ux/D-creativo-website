@@ -75,8 +75,19 @@ export default function HandsAsciiCanvas({
     let cachedPoints: AsciiPoint[] = [];
     let lastWidth = 0;
     let lastHeight = 0;
+    let currentCellSize = cellSize;
     let renderedColorMode = colorModeRef.current;
-    let colorWave: { fromMode: 0 | 1; toMode: 0 | 1; radius: number; maxRadius: number } | null = null;
+    let colorWave: {
+      fromMode: 0 | 1;
+      toMode: 0 | 1;
+      originX: number;
+      originY: number;
+      radius: number;
+      maxRadius: number;
+      speed: number;
+      seed: number;
+    } | null = null;
+    let lastClickOrigin: { x: number; y: number } | null = null;
 
     const img = new Image();
     img.src = imageSrc;
@@ -114,7 +125,13 @@ export default function HandsAsciiCanvas({
         destY = extraH * 0.68; // Right hand sits lower so its ascending finger aligns
       }
 
-      const effectiveCellSize = cellSize;
+      const effectiveCellSize =
+        targetWidth < 260
+          ? Math.max(5, cellSize * 0.68)
+          : targetWidth > 680
+          ? Math.min(cellSize * 1.65, cellSize * (targetWidth / 640))
+          : cellSize;
+      currentCellSize = effectiveCellSize;
       const cols = Math.floor(drawWidth / effectiveCellSize);
       const rows = Math.floor(drawHeight / effectiveCellSize);
 
@@ -181,7 +198,9 @@ export default function HandsAsciiCanvas({
       needsRedraw = true;
     };
 
-    const handlePointerDown = () => {
+    const handlePointerDown = (e: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      lastClickOrigin = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       togglePalette();
     };
 
@@ -211,17 +230,29 @@ export default function HandsAsciiCanvas({
         }
 
         if (!colorWave && renderedColorMode !== colorModeRef.current) {
+          const originX = lastClickOrigin?.x ?? (align === "left" ? targetWidth * 0.85 : targetWidth * 0.15);
+          const originY = lastClickOrigin?.y ?? targetHeight * 0.48;
+          lastClickOrigin = null;
+          const maxRadius = Math.hypot(
+            Math.max(originX, targetWidth - originX),
+            Math.max(originY, targetHeight - originY)
+          ) * 1.18;
           colorWave = {
             fromMode: renderedColorMode,
             toMode: colorModeRef.current,
+            originX,
+            originY,
             radius: 0,
-            maxRadius: Math.hypot(targetWidth, targetHeight),
+            maxRadius,
+            // Fast crisp ripple (~320-400ms total instead of ~1s)
+            speed: Math.max(24, maxRadius / 22),
+            seed: Math.random() * Math.PI * 2,
           };
           needsRedraw = true;
         }
 
         if (colorWave) {
-          colorWave.radius += 12;
+          colorWave.radius += colorWave.speed;
           needsRedraw = true;
           if (colorWave.radius > colorWave.maxRadius) {
             renderedColorMode = colorWave.toMode;
@@ -231,7 +262,7 @@ export default function HandsAsciiCanvas({
 
         if (needsRedraw && cachedPoints.length > 0) {
           ctx.clearRect(0, 0, targetWidth, targetHeight);
-          ctx.font = `600 ${cellSize}px var(--font-geist-mono), monospace`;
+          ctx.font = `500 ${currentCellSize}px var(--font-dm-mono), monospace`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
 
@@ -258,16 +289,38 @@ export default function HandsAsciiCanvas({
             let b = baseColor.b;
 
             if (colorWave) {
-              const waveDistance = Math.hypot(pt.x - targetWidth * 0.5, pt.y - targetHeight * 0.5);
-              if (waveDistance < colorWave.radius) {
+              const rdx = pt.x - colorWave.originX;
+              const rdy = pt.y - colorWave.originY;
+              const rd = Math.sqrt(rdx * rdx + rdy * rdy) || 1;
+              const rang = Math.atan2(rdy, rdx);
+              // Exact irregular organic shockwave contour from HeroThinkerUnified bulb-land ripple
+              const wob =
+                Math.sin(rang * 3 + 1.7 + colorWave.seed) * 0.1 +
+                Math.sin(rang * 7 + 0.4 + colorWave.seed) * 0.06 +
+                Math.sin(rang * 13 + colorWave.seed) * 0.03;
+              const waveFront = colorWave.radius * (1 + wob);
+              const ringW = Math.max(28, currentCellSize * 8.5);
+              const ringT = Math.min(1, colorWave.radius / Math.max(1, colorWave.maxRadius));
+              const ringFade = 1 - Math.max(0, Math.min(1, (ringT - 0.55) / 0.45));
+              const dR = (rd - waveFront) / ringW;
+              const crest = Math.exp(-dR * dR) * ringFade;
+
+              if (rd <= waveFront) {
                 const targetIsWhite = (color === "white") !== Boolean(colorWave.toMode);
                 const targetColor = targetIsWhite
                   ? { r: 255, g: 255, b: 255 }
                   : { r: 230, g: 212, b: 190 };
-                const blend = Math.min(1, (colorWave.radius - waveDistance) / 20);
-                r = Math.round(r * (1 - blend) + targetColor.r * blend);
-                g = Math.round(g * (1 - blend) + targetColor.g * blend);
-                b = Math.round(b * (1 - blend) + targetColor.b * blend);
+                r = targetColor.r;
+                g = targetColor.g;
+                b = targetColor.b;
+              }
+              if (crest > 0.02) {
+                posX += (rdx / rd) * crest * 11;
+                posY += (rdy / rd) * crest * 11;
+                alpha = Math.min(1, alpha + crest * 0.5);
+                r = Math.min(255, Math.round(r + (255 - r) * crest * 0.65));
+                g = Math.min(255, Math.round(g + (240 - g) * crest * 0.58));
+                b = Math.min(255, Math.round(b + (200 - b) * crest * 0.4));
               }
             }
 

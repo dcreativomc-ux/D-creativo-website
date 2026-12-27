@@ -8,6 +8,16 @@ interface AsciiCanvasProps {
   imageSrc?: string;
   cellSize?: number;
   className?: string;
+  /** Horizontally center the Thinker sculpture within a full-viewport hero container */
+  alignCenter?: boolean;
+  /** Optional scroll progress (0..1) from HeroSection to coordinate bulb warm glow & spark cleanup */
+  scrollProgressRef?: React.MutableRefObject<number>;
+  /** Optional smoothed mouse parallax (-1..1) synchronized with the Hero 3D plane */
+  parallaxRef?: React.MutableRefObject<{ x: number; y: number }>;
+  /** Optional ref updated with exact bulb center & radius in container px for ambient light halo & explosion */
+  bulbAnchorRef?: React.MutableRefObject<{ cx: number; cy: number; r: number }>;
+  /** Shared ref toggled ON/OFF when the user clicks the Edison lightbulb */
+  bulbOnRef?: React.MutableRefObject<boolean>;
 }
 
 interface AsciiPoint {
@@ -53,6 +63,16 @@ interface MatrixStream {
   length: number;
 }
 
+interface BulbSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  char: string;
+  heat: number; // 1.0 (hot yellow) -> 0.0 (cooled out)
+  onFloor: boolean;
+}
+
 // Warm ivory and pure white form the interactive ASCII palette.
 const COLOR_PALETTE: ColorRGB[] = [
   { r: 230, g: 212, b: 190 }, // 1. Marfil cálido (#E6D4BE)
@@ -65,10 +85,20 @@ const MATRIX_GLYPHS = [
 
 const EMBED_WORD = "D-CREATIVO";
 
+// Density symbols from light to dark (100% original Thinker ramp)
+const DENSITY_CHARS = [
+  " ", "·", "•", "⚹", "+", "✱", "◇", "❖", "✦", "✱", "✧", "❖", "⚹"
+];
+
 export default function AsciiCanvas({
   imageSrc = "/thinker-bulb.jpg",
   cellSize = 6.5,
   className = "",
+  alignCenter = false,
+  scrollProgressRef,
+  parallaxRef,
+  bulbAnchorRef,
+  bulbOnRef,
 }: AsciiCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -79,11 +109,6 @@ export default function AsciiCanvas({
   useEffect(() => {
     colorModeRef.current = colorMode;
   }, [colorMode]);
-
-  // Density symbols from light to dark: dots, stars, geometric glyphs, and shading blocks (░, ▒, ▓, ■)
-  const densityChars = [
-    " ", "·", "•", "⚹", "+", "✱", "◇", "❖", "✦", "✱", "✧", "❖", "⚹"
-  ];
 
   useEffect(() => {
     if (isLoading) return;
@@ -97,15 +122,32 @@ export default function AsciiCanvas({
 
     let animationFrameId: number;
     let isRunning = true;
+    let isInViewport = true;
+
+    const visibilityObserver = new IntersectionObserver(
+      (entries) => {
+        isInViewport = entries[0]?.isIntersecting ?? true;
+        if (!isInViewport) {
+          // Never leave frozen sparks behind when scrolled off-screen
+          activeSparks.length = 0;
+        }
+      },
+      { rootMargin: "140px" }
+    );
+    visibilityObserver.observe(container);
 
     let cachedPoints: AsciiPoint[] = [];
     let lastWidth = 0;
     let lastHeight = 0;
+    let activeCellSize = cellSize;
     let maxCols = 0;
     let maxRows = 0;
 
     const activeWaves: RippleWave[] = [];
     const matrixStreams: MatrixStream[] = [];
+    const activeSparks: BulbSpark[] = [];
+    let bodyGrid: Uint8Array | null = null;
+    let gridMeta = { cols: 0, rows: 0, cell: 1, destX: 0, destY: 0, floorY: 0 };
     let appliedColorMode = colorModeRef.current;
     let hasPendingColorWave = false;
     let bulbGlowProgress = 0;
@@ -139,9 +181,16 @@ export default function AsciiCanvas({
     const computePoints = (targetWidth: number, targetHeight: number) => {
       if (!img.complete || img.naturalWidth === 0 || !offscreenCtx) return;
 
-      const verticalPadding = 8;
-      const availableHeight = Math.max(100, targetHeight - verticalPadding * 2);
-      const availableWidth = targetWidth;
+      const topReserve = alignCenter ? Math.max(66, Math.min(82, targetHeight * 0.085)) : 8;
+      const bottomReserve = alignCenter ? 0 : 8;
+      const availableHeight = Math.max(100, targetHeight - topReserve - bottomReserve);
+      const availableWidth = alignCenter
+        ? targetWidth >= 1024
+          ? Math.min(targetWidth * 0.72, 1180)
+          : targetWidth >= 640
+          ? Math.min(targetWidth * 0.94, 660)
+          : targetWidth * 0.98
+        : targetWidth;
 
       const imgAspect = img.naturalWidth / img.naturalHeight;
       let drawHeight = availableHeight;
@@ -152,11 +201,18 @@ export default function AsciiCanvas({
         drawHeight = drawWidth / imgAspect;
       }
 
-      // Moderately shifted to the left with balanced breathing room
-      const destX = Math.max(0, (targetWidth - drawWidth) * 0.35);
-      const destY = verticalPadding + (availableHeight - drawHeight) * 0.5;
+      const destX = alignCenter
+        ? (targetWidth - drawWidth) * 0.5
+        : Math.max(0, (targetWidth - drawWidth) * 0.35);
+      const destY = alignCenter
+        ? targetHeight - drawHeight
+        : topReserve + (availableHeight - drawHeight) * 0.5;
 
-      const effectiveCellSize = cellSize;
+      // Maintain consistent glyph resolution on narrow/portrait viewports (iPad vertical & phone)
+      // so the bulb and filament preserve the exact same shape as on landscape/desktop.
+      const minCols = 86;
+      const effectiveCellSize = Math.min(cellSize, Math.max(3.0, drawWidth / minCols));
+      activeCellSize = effectiveCellSize;
       const cols = Math.floor(drawWidth / effectiveCellSize);
       const rows = Math.floor(drawHeight / effectiveCellSize);
 
@@ -204,7 +260,8 @@ export default function AsciiCanvas({
 
           if (!isWord) {
             if (alpha < 20) continue;
-            if (brightness < 0.028) continue; // Pure black background cutoff
+            // Lower cutoff inside the bulb so thin outer edges never get clipped on smaller screens
+            if (brightness < (isBulb ? 0.012 : 0.028)) continue;
           } else {
             brightness = Math.max(0.2, brightness);
           }
@@ -213,10 +270,10 @@ export default function AsciiCanvas({
           brightness = Math.min(1, Math.pow(brightness, 0.82) * 1.18);
 
           const charIndex = Math.min(
-            Math.floor(brightness * densityChars.length),
-            densityChars.length - 1
+            Math.floor(brightness * DENSITY_CHARS.length),
+            DENSITY_CHARS.length - 1
           );
-          const char = densityChars[charIndex] || ".";
+          const char = DENSITY_CHARS[charIndex] || ".";
 
           const posX = destX + c * effectiveCellSize + effectiveCellSize / 2;
           const posY = destY + r * effectiveCellSize + effectiveCellSize / 2;
@@ -260,7 +317,34 @@ export default function AsciiCanvas({
           centerY: (bulbMinY + bulbMaxY) * 0.5,
           radius: Math.max(bulbMaxX - bulbMinX, bulbMaxY - bulbMinY) * 0.56,
         };
+        if (bulbAnchorRef) {
+          bulbAnchorRef.current = {
+            cx: bulbBounds.centerX,
+            cy: bulbBounds.centerY,
+            r: bulbBounds.radius,
+          };
+        }
       }
+
+      // Build fast O(1) collision grid for the Thinker's silhouette (head, shoulders, back)
+      const solidGrid = new Uint8Array(cols * rows);
+      let maxBodyY = destY + rows * effectiveCellSize - 4;
+      for (let i = 0; i < points.length; i++) {
+        const pt = points[i];
+        if (!pt.isBulb && pt.brightness > 0.14) {
+          solidGrid[pt.row * cols + pt.col] = 1;
+          if (pt.origY > maxBodyY) maxBodyY = pt.origY;
+        }
+      }
+      bodyGrid = solidGrid;
+      gridMeta = {
+        cols,
+        rows,
+        cell: effectiveCellSize,
+        destX,
+        destY,
+        floorY: Math.min(targetHeight - 6, maxBodyY),
+      };
 
       cachedPoints = points;
       initMatrixStreams(cols);
@@ -286,6 +370,19 @@ export default function AsciiCanvas({
       clickX = Math.max(0, Math.min(rect.width, clickX));
       clickY = Math.max(0, Math.min(rect.height, clickY));
 
+      // Check if user clicked on the Thinker's lightbulb -> toggle ON/OFF cleanly
+      const clickedBulb =
+        bulbBounds.radius > 0 &&
+        (Math.hypot(clickX - bulbBounds.centerX, clickY - bulbBounds.centerY) <= bulbBounds.radius * 1.25 ||
+          (clickX >= bulbBounds.minX - 18 &&
+            clickX <= bulbBounds.maxX + 18 &&
+            clickY >= bulbBounds.minY - 24 &&
+            clickY <= bulbBounds.maxY + 18));
+
+      if (clickedBulb && bulbOnRef) {
+        bulbOnRef.current = !bulbOnRef.current;
+      }
+
       const nextColor = COLOR_PALETTE[(colorModeRef.current + 1) % COLOR_PALETTE.length];
       togglePalette();
 
@@ -301,14 +398,43 @@ export default function AsciiCanvas({
         toColor: nextColor,
       });
       hasPendingColorWave = true;
+
+      // Spawn generous cascading ASCII sparks when clicking the bulb (always cool cleanly, never stick)
+      if (clickedBulb && cachedPoints.length > 0) {
+        const bulbPts = cachedPoints.filter((p) => p.isBulb && p.brightness > 0.16);
+        const spawnCount = Math.min(42, bulbPts.length);
+        for (let s = 0; s < spawnCount; s++) {
+          if (activeSparks.length >= 110) activeSparks.shift();
+          const src = bulbPts[Math.floor(Math.random() * bulbPts.length)];
+          const angle = Math.atan2(src.origY - bulbBounds.centerY, src.origX - bulbBounds.centerX);
+          const speed = 1.4 + Math.random() * 2.2;
+          activeSparks.push({
+            x: src.origX,
+            y: src.origY,
+            vx: Math.cos(angle) * speed + (Math.random() - 0.5) * 1.9,
+            vy: Math.sin(angle) * speed * 0.45 - Math.random() * 1.4,
+            char: src.baseChar || "*",
+            heat: 0.96,
+            onFloor: false,
+          });
+        }
+      }
     };
 
     const handlePointerDown = (e: PointerEvent) => {
+      if (scrollProgressRef) {
+        const sp = scrollProgressRef.current;
+        if (sp < 0.38 || sp > 0.72) return;
+      }
       e.stopPropagation();
       triggerWaveAt(e.clientX, e.clientY);
     };
 
     const handleGlobalPointerDown = (e: PointerEvent) => {
+      if (scrollProgressRef) {
+        const sp = scrollProgressRef.current;
+        if (sp < 0.38 || sp > 0.72) return;
+      }
       const rect = container.getBoundingClientRect();
       if (
         e.clientX >= rect.left - 40 &&
@@ -338,6 +464,22 @@ export default function AsciiCanvas({
     const render = () => {
       if (!isRunning) return;
 
+      if (!isInViewport) {
+        animationFrameId = requestAnimationFrame(render);
+        return;
+      }
+
+      const spVal = scrollProgressRef ? scrollProgressRef.current : 0.55;
+      // Clear any residual sparks immediately when scrolling outside the Thinker showcase window!
+      if (scrollProgressRef && (spVal < 0.32 || spVal > 0.74)) {
+        if (activeSparks.length > 0) activeSparks.length = 0;
+        if (lastWidth > 0 && lastHeight > 0) {
+          ctx.clearRect(0, 0, lastWidth, lastHeight);
+        }
+        animationFrameId = requestAnimationFrame(render);
+        return;
+      }
+
       const rect = container.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const targetWidth = Math.floor(rect.width);
@@ -353,6 +495,7 @@ export default function AsciiCanvas({
           canvas.style.height = `${targetHeight}px`;
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.scale(dpr, dpr);
+          activeSparks.length = 0;
           computePoints(targetWidth, targetHeight);
         }
 
@@ -362,9 +505,12 @@ export default function AsciiCanvas({
 
         if (cachedPoints.length > 0) {
           ctx.clearRect(0, 0, targetWidth, targetHeight);
-          ctx.font = `600 ${cellSize}px var(--font-geist-mono), monospace`;
+          ctx.font = `500 ${activeCellSize}px var(--font-dm-mono), monospace`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
+
+          const pxOff = 0;
+          const pyOff = 0;
 
           if (appliedColorMode !== colorModeRef.current) {
             if (!hasPendingColorWave) {
@@ -417,31 +563,17 @@ export default function AsciiCanvas({
           const cycleTime = ((now - startTime) / 1000) % 6.0;
           const isWordActive = cycleTime < 3.4;
 
-          // Hover detection for the Edison bulb (foco)
-          let isHoveringBulb = false;
-          if (mouseX >= 0 && mouseY >= 0 && bulbBounds.radius > 0) {
-            const distToBulb = Math.hypot(mouseX - bulbBounds.centerX, mouseY - bulbBounds.centerY);
-            if (
-              distToBulb <= bulbBounds.radius ||
-              (mouseX >= bulbBounds.minX - 16 &&
-                mouseX <= bulbBounds.maxX + 16 &&
-                mouseY >= bulbBounds.minY - 24 &&
-                mouseY <= bulbBounds.maxY + 15)
-            ) {
-              isHoveringBulb = true;
-            }
-          }
+          // Lightbulb stays OFF by default and cleanly toggles ON/OFF on click!
+          const isBulbToggledOn = bulbOnRef ? bulbOnRef.current : false;
+          const targetBulbGlow = isBulbToggledOn ? 1.0 : 0.0;
+          bulbGlowProgress += (targetBulbGlow - bulbGlowProgress) * 0.14;
 
-          // Smooth warm glow transition (organic incandescent heating/cooling)
-          const targetBulbGlow = isHoveringBulb ? 1.0 : 0.0;
-          bulbGlowProgress += (targetBulbGlow - bulbGlowProgress) * 0.12;
-
-          // 3. Render ASCII Points with Matrix stream & hover dynamics
+          // 3. Render ASCII Points with Matrix stream & hover dynamics (100% original Thinker!)
           const numPoints = cachedPoints.length;
           for (let i = 0; i < numPoints; i++) {
             const pt = cachedPoints[i];
-            let posX = pt.origX;
-            let posY = pt.origY;
+            let posX = pt.origX + pxOff;
+            let posY = pt.origY + pyOff;
             let alpha = pt.baseAlpha;
             let r = pt.colorR;
             let g = pt.colorG;
@@ -537,8 +669,8 @@ export default function AsciiCanvas({
 
             // Brush the statue with the opposite palette color while preserving the wave motion.
             if (mouseX >= 0 && mouseY >= 0) {
-              const dx = mouseX - pt.origX;
-              const dy = mouseY - pt.origY;
+              const dx = mouseX - (pt.origX + pxOff);
+              const dy = mouseY - (pt.origY + pyOff);
               const dist = Math.sqrt(dx * dx + dy * dy);
 
               if (dist < mouseRadius) {
@@ -601,6 +733,81 @@ export default function AsciiCanvas({
         }
       }
 
+      // Simulate and render intelligent lightbulb sparks with Thinker silhouette collision
+      if (activeSparks.length > 0) {
+        for (let s = activeSparks.length - 1; s >= 0; s--) {
+          const sp = activeSparks[s];
+
+          if (!sp.onFloor) {
+            sp.vy += 0.38; // Heavier, more realistic gravity
+            sp.vx *= 0.985;
+            sp.x += sp.vx;
+            sp.y += sp.vy;
+            sp.heat -= 0.022; // Consistent brisk cooling so sparks NEVER stick or linger
+
+            // Check collision with the Thinker's head, shoulders, and back (never clamp heat up!)
+            if (bodyGrid && gridMeta.cols > 0) {
+              const col = Math.floor((sp.x - gridMeta.destX) / gridMeta.cell);
+              const row = Math.floor((sp.y - gridMeta.destY) / gridMeta.cell);
+              if (col >= 1 && col < gridMeta.cols - 1 && row >= 0 && row < gridMeta.rows) {
+                if (bodyGrid[row * gridMeta.cols + col] === 1 && sp.vy > 0) {
+                  const leftSolid = bodyGrid[row * gridMeta.cols + (col - 1)] === 1 ? 1 : 0;
+                  const rightSolid = bodyGrid[row * gridMeta.cols + (col + 1)] === 1 ? 1 : 0;
+                  const slideDir =
+                    leftSolid > rightSolid ? 1 : rightSolid > leftSolid ? -1 : sp.x >= gridMeta.destX + gridMeta.cols * gridMeta.cell * 0.5 ? 1 : -1;
+
+                  sp.y -= gridMeta.cell * 0.65;
+                  sp.vy = -Math.abs(sp.vy) * 0.2;
+                  sp.vx = slideDir * (1.5 + Math.random() * 0.9);
+                  sp.heat -= 0.08; // Always cools on bounce -> impossible to get stuck on the back!
+                }
+              }
+            }
+
+            // Floor collision where the character cuts off
+            if (sp.y >= gridMeta.floorY) {
+              sp.y = gridMeta.floorY;
+              sp.vy = -sp.vy * 0.06;
+              sp.vx *= 0.72;
+              if (Math.abs(sp.vy) < 0.8) {
+                sp.vy = 0;
+                sp.onFloor = true;
+              }
+            }
+          } else {
+            // Settle and cool down briskly on the floor
+            sp.x += sp.vx;
+            sp.vx *= 0.82;
+            sp.heat -= 0.024;
+          }
+
+          if (sp.heat <= 0 || sp.y > targetHeight + 40 || sp.x < -40 || sp.x > targetWidth + 40) {
+            activeSparks.splice(s, 1);
+            continue;
+          }
+
+          // Color by remaining heat: bright yellow -> warm amber -> cooling ember
+          let sr = 255;
+          let sg = 238;
+          let sb = 100;
+          if (sp.heat <= 0.35) {
+            const t = sp.heat / 0.35;
+            sr = Math.round(160 + t * 95);
+            sg = Math.round(55 + t * 110);
+            sb = Math.round(20 + t * 25);
+          } else if (sp.heat <= 0.7) {
+            const t = (sp.heat - 0.35) / 0.35;
+            sr = 255;
+            sg = Math.round(165 + t * 73);
+            sb = Math.round(45 + t * 55);
+          }
+
+          const sAlpha = Math.min(1, sp.heat * 2.4);
+          ctx.fillStyle = `rgba(${sr}, ${sg}, ${sb}, ${sAlpha})`;
+          ctx.fillText(sp.char, sp.x, sp.y);
+        }
+      }
+
       animationFrameId = requestAnimationFrame(render);
     };
 
@@ -618,13 +825,14 @@ export default function AsciiCanvas({
 
     return () => {
       isRunning = false;
+      visibilityObserver.disconnect();
       container.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("pointerdown", handleGlobalPointerDown);
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseleave", handleMouseLeave);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [imageSrc, cellSize, isLoading, togglePalette]);
+  }, [imageSrc, cellSize, isLoading, togglePalette, alignCenter, scrollProgressRef, parallaxRef, bulbAnchorRef, bulbOnRef]);
 
   return (
     <div

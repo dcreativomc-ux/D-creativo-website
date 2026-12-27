@@ -7,7 +7,7 @@ export default function Preloader() {
   const { isLoading, finishPreloader } = usePreloader();
   const [displayText, setDisplayText] = useState("");
   const [isExiting, setIsExiting] = useState(false);
-  const [shouldRender, setShouldRender] = useState(true);
+  const [shouldRender, setShouldRender] = useState(isLoading);
 
   // Typewriter effect for "LOADING"
   useEffect(() => {

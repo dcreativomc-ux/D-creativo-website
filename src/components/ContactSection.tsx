@@ -59,6 +59,26 @@ function validateMessage(value: string, lang: "es" | "en"): string | null {
   return null;
 }
 
+const SERVICE_OPTIONS = [
+  { value: "produccion-audiovisual", label: { es: "Producción audiovisual", en: "Audiovisual production" } },
+  { value: "marketing-comunicacion", label: { es: "Marketing y comunicación", en: "Marketing & communication" } },
+  { value: "desarrollo-web", label: { es: "Desarrollo web", en: "Web development" } },
+  { value: "soluciones-impresas", label: { es: "Soluciones impresas", en: "Print solutions" } },
+  { value: "consultoria-legal", label: { es: "Consultoría legal de marca", en: "Brand legal advisory" } },
+  { value: "otro", label: { es: "Otro proyecto", en: "Other project" } },
+];
+
+const SERVICE_SLUG_MAP: Record<string, string> = {
+  "produccion-audiovisual": "produccion-audiovisual",
+  "marketing-y-comunicacion": "marketing-comunicacion",
+  "marketing-comunicacion": "marketing-comunicacion",
+  "desarrollo-web": "desarrollo-web",
+  "soluciones-impresas": "soluciones-impresas",
+  "consultoria-legal-de-marca": "consultoria-legal",
+  "consultoria-legal": "consultoria-legal",
+  otro: "otro",
+};
+
 type FieldName = "nombre" | "telefono" | "email" | "mensaje";
 
 export default function ContactSection() {
@@ -70,8 +90,17 @@ export default function ContactSection() {
     nombre: "",
     telefono: "",
     email: "",
+    servicio: "",
     mensaje: "",
   });
+
+  // Preselect service if navigated from a service detail page (?servicio=...)
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("servicio");
+    if (param && SERVICE_SLUG_MAP[param]) {
+      setFormData((prev) => ({ ...prev, servicio: SERVICE_SLUG_MAP[param] }));
+    }
+  }, []);
 
   const [errors, setErrors] = useState<Record<FieldName, string | null>>({
     nombre: null,
@@ -230,6 +259,7 @@ export default function ContactSection() {
           nombre: formData.nombre.trim(),
           telefono: formData.telefono.trim(),
           email: formData.email.trim(),
+          servicio: formData.servicio,
           mensaje: formData.mensaje.trim(),
         }),
       });
@@ -246,7 +276,7 @@ export default function ContactSection() {
       }
 
       setStatus("success");
-      setFormData({ nombre: "", telefono: "", email: "", mensaje: "" });
+      setFormData({ nombre: "", telefono: "", email: "", servicio: "", mensaje: "" });
       setTouched({ nombre: false, telefono: false, email: false, mensaje: false });
       setErrors({ nombre: null, telefono: null, email: null, mensaje: null });
       if (textareaRef.current) textareaRef.current.style.height = "40px";
@@ -520,7 +550,43 @@ export default function ContactSection() {
                   </div>
                 </div>
 
-                {/* 04 · Mensaje (Auto-growing clean underline) */}
+                {/* 04 · Servicio de interés */}
+                <div className="relative">
+                  <label
+                    htmlFor="contact-servicio"
+                    className="block pb-2 font-mono text-[10px] tracking-[0.22em] uppercase text-[#e6d4be]"
+                  >
+                    {lang === "es" ? "Servicio de interés" : "Service of interest"}
+                  </label>
+                  <select
+                    id="contact-servicio"
+                    name="servicio"
+                    value={formData.servicio}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, servicio: e.target.value }))
+                    }
+                    disabled={status === "loading"}
+                    className="w-full cursor-pointer appearance-none bg-transparent pb-3 pt-1 pr-8 font-sans text-base sm:text-lg font-normal text-white outline-none disabled:opacity-50"
+                  >
+                    <option value="" className="bg-[#1c1b1c] text-white/70">
+                      {lang === "es" ? "Selecciona un servicio (opcional)" : "Select a service (optional)"}
+                    </option>
+                    {SERVICE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value} className="bg-[#1c1b1c] text-white">
+                        {opt.label[lang]}
+                      </option>
+                    ))}
+                  </select>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-0 top-8 font-mono text-[10px] text-white/40"
+                  >
+                    04
+                  </span>
+                  <div className="relative h-[1px] w-full bg-white/14" />
+                </div>
+
+                {/* 05 · Mensaje (Auto-growing clean underline) */}
                 <div className="relative">
                   <label
                     htmlFor="contact-mensaje"
@@ -589,29 +655,29 @@ export default function ContactSection() {
                     disabled={status === "loading"}
                     onPointerMove={handleMagneticMove}
                     onPointerLeave={handleMagneticLeave}
-                    className="group/send relative flex w-full cursor-pointer items-center justify-between py-4 text-left transition-transform duration-300 ease-out disabled:cursor-not-allowed disabled:opacity-55"
+                    className="group/send relative inline-flex cursor-pointer items-center gap-5 bg-[#e6d4be] px-7 py-3.5 text-left text-[#141314] transition-transform duration-300 ease-out hover:bg-white disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     {/* Dual-Layer Vertical Slot-Roll Text */}
-                    <span className="relative block h-[1.35em] overflow-hidden font-sans text-2xl sm:text-[30px] font-normal tracking-[-0.03em] leading-[1.35]">
-                      <span className="block text-white transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover/send:-translate-y-full">
+                    <span className="relative block h-[1.35em] overflow-hidden font-sans text-lg sm:text-xl font-medium tracking-[-0.02em] leading-[1.35]">
+                      <span className="block transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover/send:-translate-y-full">
                         {ctaLabel}
                       </span>
                       <span
                         aria-hidden="true"
-                        className="block text-[#e6d4be] transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover/send:-translate-y-full"
+                        className="block transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover/send:-translate-y-full"
                       >
                         {ctaLabel}
                       </span>
                     </span>
 
                     {/* Morphing Long Architectural Arrow */}
-                    <span className="relative flex items-center text-white/75 transition-colors duration-300 group-hover/send:text-[#e6d4be]">
+                    <span className="relative flex items-center">
                       {status === "loading" ? (
-                        <Loader2 className="h-5 w-5 animate-spin text-[#e6d4be]" />
+                        <Loader2 className="h-5 w-5 animate-spin" />
                       ) : (
                         <svg
                           viewBox="0 0 64 16"
-                          className="h-4 w-14 sm:w-16 fill-none stroke-current stroke-[1.15] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/send:translate-x-2"
+                          className="h-4 w-12 fill-none stroke-current stroke-[1.3] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/send:translate-x-1.5"
                           aria-hidden="true"
                         >
                           <path d="M0 8H61" />
@@ -619,23 +685,13 @@ export default function ContactSection() {
                         </svg>
                       )}
                     </span>
-
-                    {/* Sweeping Gold Hairline Beneath CTA */}
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full bg-white/15"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full origin-left scale-x-0 bg-[#e6d4be] transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] group-hover/send:scale-x-100"
-                    />
                   </button>
                 </div>
               </form>
             )}
 
-            {/* Quiet Minimal Direct Links (Zero Boxes) */}
-            <div className="mt-12 flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-[11px] tracking-[0.08em] text-white/35">
+            {/* Quiet Minimal Direct Links (Larger & clearer) */}
+            <div className="mt-12 flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-sm sm:text-base tracking-[0.04em] text-white/65">
               <button
                 type="button"
                 onClick={handleCopyEmail}

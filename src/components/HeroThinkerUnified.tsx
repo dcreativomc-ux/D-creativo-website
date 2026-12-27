@@ -787,7 +787,8 @@ export default function HeroThinkerUnified({
             // Living beehive gentle elliptical orbital weave around the central gravity axis
             const relX = pt.anchorX - w * 0.5;
             const relY = pt.anchorY - h * 0.45;
-            const orbAng = elapsed * (0.09 + (pt.phaseX % 0.06)) * (pt.col % 2 === 0 ? 1 : -1) * 0.45;
+            const orbAng =
+              elapsed * (0.09 + (pt.phaseX % 0.06)) * (pt.col % 2 === 0 ? 1 : -1) * (w < h ? 0.16 : 0.45);
             const cO = Math.cos(orbAng);
             const sO = Math.sin(orbAng);
             fx =
@@ -827,14 +828,25 @@ export default function HeroThinkerUnified({
             pt.dispX += pt.velX;
             pt.dispY += pt.velY;
 
-            // Clamp strictly inside the screen bounds
-            const edgePad = 10;
-            const clampedX = Math.max(edgePad, Math.min(w - edgePad, fx + pt.dispX));
-            const clampedY = Math.max(edgePad, Math.min(h - edgePad, fy + pt.dispY));
-            pt.dispX = clampedX - fx;
-            pt.dispY = clampedY - fy;
-            mx = clampedX;
-            my = clampedY;
+            mx = fx + pt.dispX;
+            my = fy + pt.dispY;
+
+            // Soft elastic edge bounce only when pushed near the border (never stacks into a wall!)
+            const edgePad = 14;
+            if (mx < edgePad) {
+              mx = edgePad + (edgePad - mx) * 0.25;
+              pt.velX = Math.abs(pt.velX) * 0.5;
+            } else if (mx > w - edgePad) {
+              mx = w - edgePad - (mx - (w - edgePad)) * 0.25;
+              pt.velX = -Math.abs(pt.velX) * 0.5;
+            }
+            if (my < edgePad) {
+              my = edgePad + (edgePad - my) * 0.25;
+              pt.velY = Math.abs(pt.velY) * 0.5;
+            } else if (my > h - edgePad) {
+              my = h - edgePad - (my - (h - edgePad)) * 0.25;
+              pt.velY = -Math.abs(pt.velY) * 0.5;
+            }
           }
 
           x = mx * floatWeight + formX * formT;

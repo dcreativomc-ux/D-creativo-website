@@ -31,6 +31,10 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function sanitizeHeader(val: string, maxLen: number): string {
+  return val.replace(/[\r\n\u0000-\u001F\u007F]/g, " ").trim().slice(0, maxLen);
+}
+
 export async function POST(request: Request) {
   try {
     const apiKey = process.env.RESEND_API_KEY;
@@ -43,7 +47,23 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
+    let body: Record<string, unknown>;
+    try {
+      const parsed = await request.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json(
+          { error: "Solicitud inválida." },
+          { status: 400 }
+        );
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json(
+        { error: "Formato JSON inválido." },
+        { status: 400 }
+      );
+    }
+
     const nombre = sanitizeInput(body.nombre, 80);
     const apellido = sanitizeInput(body.apellido, 80);
     const telefono = sanitizeInput(body.telefono, 24).replace(/[^0-9+\s()-]/g, "");
@@ -52,9 +72,16 @@ export async function POST(request: Request) {
     const servicio = body.servicio;
     const mensaje = sanitizeInput(body.mensaje, 2000);
 
-    if (!nombre || !email || !mensaje) {
+    if (!nombre || !mensaje) {
       return NextResponse.json(
         { error: "Por favor completa todos los campos obligatorios." },
+        { status: 400 }
+      );
+    }
+
+    if (!email && !telefono) {
+      return NextResponse.json(
+        { error: "Por favor proporciona al menos un correo electrónico o número de teléfono." },
         { status: 400 }
       );
     }
@@ -66,7 +93,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!EMAIL_REGEX.test(email)) {
+    if (email && !EMAIL_REGEX.test(email)) {
       return NextResponse.json(
         { error: "Por favor proporciona un correo electrónico válido." },
         { status: 400 }
@@ -152,10 +179,14 @@ export async function POST(request: Request) {
                 <div class="label">Remitente</div>
                 <div class="value">${safeName}</div>
               </div>
-              <div class="field">
-                <div class="label">Correo Electrónico</div>
-                <div class="value"><a href="mailto:${safeEmail}" style="color: #e6d4be; text-decoration: underline;">${safeEmail}</a></div>
-              </div>
+              ${
+                safeEmail
+                  ? `<div class="field">
+                      <div class="label">Correo Electrónico</div>
+                      <div class="value"><a href="mailto:${safeEmail}" style="color: #e6d4be; text-decoration: underline;">${safeEmail}</a></div>
+                    </div>`
+                  : ""
+              }
               ${
                 safePhone
                   ? `<div class="field">
@@ -193,11 +224,14 @@ export async function POST(request: Request) {
       </html>
     `;
 
+    const safeSubjectName = sanitizeHeader(fullName, 100);
+    const safeSubjectService = sanitizeHeader(serviceName, 80);
+
     const { data, error } = await resend.emails.send({
       from: fromEmail,
       to: [toEmail],
-      replyTo: email,
-      subject: `[Web D-CREATIVO] Nuevo mensaje: ${fullName} (${serviceName})`,
+      ...(email ? { replyTo: email } : {}),
+      subject: `[Web D-CREATIVO] Nuevo mensaje: ${safeSubjectName} (${safeSubjectService})`,
       html: htmlContent,
     });
 

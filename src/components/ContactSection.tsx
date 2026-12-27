@@ -160,10 +160,19 @@ export default function ContactSection() {
     }
 
     if (touched[field] || errors[field]) {
-      setErrors((prev) => ({
-        ...prev,
-        [field]: runValidator(field, clean),
-      }));
+      setErrors((prev) => {
+        const next = {
+          ...prev,
+          [field]: runValidator(field, clean),
+        };
+        if (field === "telefono" && !next.telefono && !formData.email.trim()) {
+          next.email = null;
+        }
+        if (field === "email" && !next.email && !formData.telefono.trim()) {
+          next.telefono = null;
+        }
+        return next;
+      });
     }
   };
 
@@ -180,10 +189,25 @@ export default function ContactSection() {
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
+    const hasPhone = Boolean(formData.telefono.trim());
+    const hasEmail = Boolean(formData.email.trim());
+    const missingContactMsg =
+      lang === "es"
+        ? "Ingresa tu teléfono o tu correo."
+        : "Enter your phone or email.";
+
     const nextErrors: Record<FieldName, string | null> = {
       nombre: validateName(formData.nombre, lang),
-      telefono: validatePhone(formData.telefono, lang),
-      email: validateEmail(formData.email, lang),
+      telefono: !hasPhone && !hasEmail
+        ? missingContactMsg
+        : hasPhone
+          ? validatePhone(formData.telefono, lang)
+          : null,
+      email: !hasPhone && !hasEmail
+        ? missingContactMsg
+        : hasEmail
+          ? validateEmail(formData.email, lang)
+          : null,
       mensaje: validateMessage(formData.mensaje, lang),
     };
 
@@ -414,7 +438,6 @@ export default function ContactSection() {
                       type="tel"
                       inputMode="tel"
                       autoComplete="tel"
-                      required
                       value={formData.telefono}
                       onFocus={() => setFocusedField("telefono")}
                       onChange={(e) => handleFieldChange("telefono", e.target.value)}
@@ -468,7 +491,6 @@ export default function ContactSection() {
                       name="email"
                       type="email"
                       autoComplete="email"
-                      required
                       value={formData.email}
                       onFocus={() => setFocusedField("email")}
                       onChange={(e) => handleFieldChange("email", e.target.value)}

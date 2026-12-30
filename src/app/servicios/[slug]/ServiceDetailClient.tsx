@@ -93,7 +93,7 @@ export default function ServiceDetailClient({
         <ServiceEditorialHero
           service={localizedService}
           onBack={() => navigateWithTransition("/servicios")}
-          onQuote={() => navigateWithTransition("/contacto", true)}
+          onQuote={() => navigateWithTransition(`/contacto?servicio=${service.slug}`, true)}
         />
 
         {/* 3D Perspective Gallery with Stage Manager inline extension */}
@@ -109,7 +109,7 @@ export default function ServiceDetailClient({
               : "Click a card to center it and click again to explore the project."
           }
           items={localizedService.gallery}
-          onQuote={() => navigateWithTransition("/contacto", true)}
+          onQuote={() => navigateWithTransition(`/contacto?servicio=${service.slug}`, true)}
         />
 
         {/* Interactive Prismatic Scope ("Qué incluye") & Kinetic Deliverables */}
@@ -240,7 +240,7 @@ export default function ServiceDetailClient({
               <div className="mt-8 flex flex-wrap items-center gap-5">
                 <InteractiveCtaButton
                   text={lang === "es" ? "COTIZAR ESTE SERVICIO" : "QUOTE THIS SERVICE"}
-                  onClick={() => navigateWithTransition("/contacto", true)}
+                  onClick={() => navigateWithTransition(`/contacto?servicio=${service.slug}`, true)}
                 />
               </div>
             </div>

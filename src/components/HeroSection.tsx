@@ -84,9 +84,24 @@ export default function HeroSection() {
     let isHeroActive = true;
 
     const runway = runwayRef.current;
+    const hideStage = (scrolledPast: boolean) => {
+      const stage = stageRef.current;
+      if (stage) {
+        stage.style.opacity = "0";
+        stage.style.visibility = "hidden";
+      }
+      smoothScroll = scrolledPast ? 1 : 0;
+      scrollProgressRef.current = smoothScroll;
+    };
+
     const observer = new IntersectionObserver(
       (entries) => {
-        isHeroActive = entries[0]?.isIntersecting ?? true;
+        const entry = entries[0];
+        const active = entry?.isIntersecting ?? true;
+        isHeroActive = active;
+        if (!active && entry) {
+          hideStage(entry.boundingClientRect.top < 0);
+        }
       },
       { rootMargin: "200px" }
     );
@@ -97,12 +112,22 @@ export default function HeroSection() {
       if (!isHeroActive) return;
 
       let rawScroll = 0;
+      let rectBottom = window.innerHeight;
       const el = runwayRef.current;
       if (el) {
         const rect = el.getBoundingClientRect();
+        rectBottom = rect.bottom;
         const scrollable = Math.max(1, el.offsetHeight - window.innerHeight);
         rawScroll = clamp01(-rect.top / scrollable);
       }
+
+      // If the user scrolled fast enough that the next section fully covers the viewport,
+      // force-hide the fixed hero stage immediately so it can never freeze over the footer.
+      if (rectBottom <= 0) {
+        hideStage(true);
+        return;
+      }
+
       smoothScroll += (rawScroll - smoothScroll) * 0.14;
       if (Math.abs(rawScroll - smoothScroll) < 0.0004) smoothScroll = rawScroll;
       const s = smoothScroll;

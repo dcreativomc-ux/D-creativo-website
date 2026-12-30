@@ -32,6 +32,64 @@ export default function FooterSection() {
   const copyrightInnerRef = useRef<HTMLDivElement | null>(null);
   const surgeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollProgressRef = useRef(0);
+  const dClickCountRef = useRef(0);
+  const dClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const dLastTouchTsRef = useRef(0);
+
+  const WORKSPACE_URL = "https://dcreativo-workspace.netlify.app/";
+
+  const registerDTap = () => {
+    dClickCountRef.current += 1;
+    if (dClickTimerRef.current) clearTimeout(dClickTimerRef.current);
+
+    if (dClickCountRef.current >= 3) {
+      dClickCountRef.current = 0;
+      const link = document.createElement("a");
+      link.href = WORKSPACE_URL;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      return true;
+    }
+
+    dClickTimerRef.current = setTimeout(() => {
+      dClickCountRef.current = 0;
+    }, 1200);
+    return false;
+  };
+
+  const handleDTouchStart = (e: React.TouchEvent<HTMLSpanElement>) => {
+    const t = e.touches[0];
+    if (!t) return;
+    dTouchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleDTouchEnd = (e: React.TouchEvent<HTMLSpanElement>) => {
+    const start = dTouchStartRef.current;
+    dTouchStartRef.current = null;
+    const t = e.changedTouches[0];
+    if (!start || !t) return;
+    // Ignore drags so scrolling the footer never counts as a tap.
+    if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 14) return;
+
+    dLastTouchTsRef.current = Date.now();
+    e.stopPropagation();
+    if (registerDTap()) {
+      e.preventDefault();
+    }
+  };
+
+  const handleDClick = (e: React.MouseEvent<HTMLSpanElement>) => {
+    if (Date.now() - dLastTouchTsRef.current < 800) return;
+    e.stopPropagation();
+    if (e.detail >= 3) {
+      dClickCountRef.current = 2;
+    }
+    registerDTap();
+  };
 
   const triggerCopyrightSurge = () => {
     const el = copyrightInnerRef.current;
@@ -49,6 +107,7 @@ export default function FooterSection() {
   useEffect(() => {
     return () => {
       if (surgeTimeoutRef.current) clearTimeout(surgeTimeoutRef.current);
+      if (dClickTimerRef.current) clearTimeout(dClickTimerRef.current);
     };
   }, []);
 
@@ -329,9 +388,9 @@ export default function FooterSection() {
       </div>
 
       {/* Bottom interactive watermark — spans edge-to-edge */}
-      <div className="relative z-0 w-full overflow-hidden pointer-events-none select-none pt-6 sm:pt-8 pb-12 sm:pb-4">
+      <div className="relative z-20 w-full overflow-hidden pointer-events-none select-none pt-6 sm:pt-8 pb-12 sm:pb-4">
         <h1
-          className="footer-wordmark pointer-events-auto cursor-crosshair flex w-full items-baseline justify-between px-0 text-[16.4vw] font-bold tracking-[-0.055em] leading-[0.76] text-[#242426] uppercase"
+          className="footer-wordmark pointer-events-auto cursor-crosshair touch-manipulation flex w-full items-baseline justify-between px-0 text-[16.4vw] font-bold tracking-[-0.055em] leading-[0.76] text-[#242426] uppercase"
           style={{
             fontFamily: "var(--font-dm-sans), sans-serif",
             textTransform: "none",
@@ -349,8 +408,15 @@ export default function FooterSection() {
                 key={`${letter}-${index}`}
                 aria-hidden="true"
                 data-glyph={letter}
-                className={`footer-wordmark-glyph ${effectClass}`}
+                className={`footer-wordmark-glyph ${effectClass} ${
+                  index === 0
+                    ? "pointer-events-auto touch-manipulation [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]"
+                    : ""
+                }`}
                 onPointerEnter={() => setHoveredLetter(index)}
+                onTouchStart={index === 0 ? handleDTouchStart : undefined}
+                onTouchEnd={index === 0 ? handleDTouchEnd : undefined}
+                onClick={index === 0 ? handleDClick : undefined}
               >
                 {letter}
               </span>

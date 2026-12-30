@@ -39,24 +39,19 @@ export default function FooterSection() {
 
   const WORKSPACE_URL = "https://dcreativo-workspace.netlify.app/";
 
-  const registerDTap = (isTouch: boolean) => {
+  const registerDTap = () => {
     dClickCountRef.current += 1;
     if (dClickTimerRef.current) clearTimeout(dClickTimerRef.current);
 
     if (dClickCountRef.current >= 3) {
       dClickCountRef.current = 0;
-      if (isTouch) {
-        // Same-tab navigation avoids mobile popup blockers (especially iOS Safari).
-        window.location.assign(WORKSPACE_URL);
-      } else {
-        const link = document.createElement("a");
-        link.href = WORKSPACE_URL;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-      }
+      const link = document.createElement("a");
+      link.href = WORKSPACE_URL;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
       return true;
     }
 
@@ -82,7 +77,7 @@ export default function FooterSection() {
 
     dLastTouchTsRef.current = Date.now();
     e.stopPropagation();
-    if (registerDTap(true)) {
+    if (registerDTap()) {
       e.preventDefault();
     }
   };
@@ -93,7 +88,7 @@ export default function FooterSection() {
     if (e.detail >= 3) {
       dClickCountRef.current = 2;
     }
-    registerDTap(false);
+    registerDTap();
   };
 
   const triggerCopyrightSurge = () => {
